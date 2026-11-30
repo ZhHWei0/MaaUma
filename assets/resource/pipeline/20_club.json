@@ -1,10 +1,11 @@
 {
-  "社团签到": {"next": ["社团_返回主页"]},
+  "社团签到": {"next": ["社团_返回主页", "[JumpBack]通用_卡住时关闭弹窗"]},
   "社团_返回主页": {
     "recognition": {"type": "OCR", "param": {"expected": ["主页"], "roi": [0, 1120, 720, 160]}},
     "action": {"type": "Click"},
-    "next": ["社团_识别社团图标"],
-    "timeout": 120000
+    "next": ["社团_识别社团图标", "[JumpBack]通用_卡住时关闭弹窗"],
+    "timeout": 120000,
+    "on_error": ["[JumpBack]通用_超时后点击固定位置"]
   },
   "社团_识别社团图标": {
     "recognition": {
@@ -27,12 +28,48 @@
     "action": {"type": "Click"},
     "next": ["社团_请求分支"]
   },
-  "社团_请求分支": {"next": ["社团_上次请求未结束", "社团_处理上次请求", "社团_可发起捐献请求"]},
+  "社团_请求分支": {"next": ["社团_上次请求未结束", "社团_处理上次请求", "社团_可发起捐献请求", "[JumpBack]通用_卡住时关闭弹窗"]},
   "社团_可发起捐献请求": {
     "recognition": {"type": "TemplateMatch", "param": {"template": ["社团/捐赠请求图标.png"], "roi": [53, 1043, 124, 103], "green_mask": true, "threshold": 0.80}},
     "action": {"type": "Click"},
     "post_delay": 1000,
-    "next": ["社团_上次请求未结束", "社团_处理上次请求", "社团_选择用户请求"]
+    "next": ["社团_上次请求未结束", "社团_处理上次请求", "社团_选择请求分类", "[JumpBack]通用_卡住时关闭弹窗"],
+    "on_error": ["[JumpBack]通用_超时后点击固定位置"]
+  },
+  "社团_选择请求分类": {
+    "recognition": {"type": "OCR", "param": {"expected": ["^\\s*跑\\s*鞋\\s*$"], "roi": [4, 93, 704, 78]}},
+    "action": {"type": "Click"},
+    "post_delay": 500,
+    "next": ["社团_上次请求未结束", "社团_选择用户请求", "[JumpBack]通用_卡住时关闭弹窗"],
+    "on_error": ["[JumpBack]通用_超时后点击固定位置"]
+  },
+  "社团_开始查找锦旗": {
+    "action": {"type": "Swipe", "param": {"begin": [376, 241], "end": [376, 980], "duration": 200}},
+    "repeat": 7,
+    "pre_delay": 0,
+    "post_delay": 1000,
+    "next": ["社团_查找并选择锦旗"]
+  },
+  "社团_查找并选择锦旗": {
+    "action": {"type": "Custom", "param": {
+      "custom_action": "ClubSelectRequestFlag",
+      "custom_action_param": {"ocr_node": "社团_用户所选锦旗文字", "swipe_node": "社团_锦旗列表向下滑动", "click_node": "社团_点击已识别锦旗", "timeout_ms": 20000}
+    }},
+    "next": ["社团_上次请求未结束", "社团_发起请求", "[JumpBack]通用_卡住时关闭弹窗"]
+  },
+  "社团_用户所选锦旗文字": {
+    "recognition": {"type": "OCR", "param": {"expected": ["^\\s*二\\s*月\\s*锦\\s*标\\s*赛\\s*优\\s*胜\\s*锦\\s*旗\\s*$"], "roi": [10, 163, 706, 900]}}
+  },
+  "社团_锦旗列表向下滑动": {
+    "action": {"type": "Swipe", "param": {"begin": [335, 997], "end": [335, 104], "duration": 200, "end_hold": 50}},
+    "pre_delay": 0,
+    "post_delay": 0,
+    "next": []
+  },
+  "社团_点击已识别锦旗": {
+    "action": {"type": "Click"},
+    "pre_delay": 0,
+    "next": []
   },
   "社团_选择用户请求": {
     "recognition": {"type": "And", "param": {"all_of": [
@@ -41,7 +78,8 @@
       "社团_用户所选跑鞋文字"
     ], "box_index": 2}},
     "action": {"type": "Click"},
-    "next": ["社团_上次请求未结束", "社团_发起请求"]
+    "next": ["社团_上次请求未结束", "社团_发起请求", "[JumpBack]通用_卡住时关闭弹窗"],
+    "on_error": ["[JumpBack]通用_超时后点击固定位置"]
   },
   "社团_用户所选跑鞋文字": {
     "recognition": {
@@ -59,7 +97,8 @@
       {"recognition": {"type": "OCR", "param": {"expected": ["距离\\s*结束\\s*剩余"], "roi": [117, 1020, 281, 135]}}},
       {"recognition": {"type": "OCR", "param": {"expected": ["距离\\s*结束\\s*剩余"], "roi": [117, 1020, 281, 135], "only_rec": true}}}
     ]}},
-    "next": ["社团_关闭未结束请求"]
+    "next": ["社团_关闭未结束请求", "[JumpBack]通用_卡住时关闭弹窗"],
+    "on_error": ["[JumpBack]通用_超时后点击固定位置"]
   },
   "社团_关闭未结束请求": {
     "recognition": {"type": "OCR", "param": {"expected": ["关闭"], "roi": [218, 1141, 284, 78]}},

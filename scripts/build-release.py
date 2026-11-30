@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "assets"
 LOCK = Path(__file__).with_name("release-dependencies.json")
 SMOKE = Path(__file__).with_name("smoke-release.py")
+UPDATE_ROOTS = ("interface.json", "resource", "agent")
 
 
 def digest(path, algorithm="sha256"):
@@ -66,10 +67,13 @@ def unpack(archive, destination):
         src.extractall(destination)
 
 
-def write_zip(source, target, folder_name):
+def write_zip(source, target, folder_name="", *, roots=None):
     with zipfile.ZipFile(target, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=3) as archive:
         for path in sorted(source.rglob("*")):
-            name = (PurePosixPath(folder_name) / path.relative_to(source).as_posix()).as_posix()
+            relative = path.relative_to(source)
+            if roots is not None and relative.parts[0] not in roots:
+                continue
+            name = (PurePosixPath(folder_name) / relative.as_posix()).as_posix()
             if path.is_file():
                 archive.write(path, name)
             elif path.is_dir() and not any(path.iterdir()):
@@ -105,6 +109,9 @@ def assemble(package, dependencies, interface, version):
         ignore=shutil.ignore_patterns(".venv", "__pycache__", "*.pyc"),
     )
     interface["version"] = version.removeprefix("v")
+    release_version = tuple(map(int, interface["version"].split("-", 1)[0].split(".")))
+    if release_version > (0, 2, 0):
+        interface["github"] = "https://github.com/ZhHWei0/MaaUma"
     interface["agent"]["child_exec"] = "./python/python.exe"
     interface["agent"]["child_args"] = ["-B", "-u", "./agent/main.py"]
     (package / "interface.json").write_text(
@@ -122,6 +129,22 @@ def assemble(package, dependencies, interface, version):
     notices.mkdir(exist_ok=True)
     for name in ("MFAAvalonia-LICENSE.txt", "MaaCommonAssets-LICENSE.txt"):
         shutil.copy2(dependencies[name], notices / name)
+
+
+def verify(app):
+    subprocess.run([str(app / "python" / "python.exe"), "-B", str(SMOKE), str(app)],
+                   cwd=app, check=True, timeout=90)
+
+
+def verify_update(archive, app, workspace):
+    # MFA's GitHub updater replaces these trees before installing a full resource ZIP.
+    for directory in ("agent", "resource"):
+        target = (app / directory).resolve()
+        if target.parent != app.resolve() or not target.is_relative_to(workspace.resolve()):
+            raise ValueError(f"Unexpected verification directory: {target}")
+        shutil.rmtree(target)
+    unpack(archive, app)
+    verify(app)
 
 
 def main():
@@ -145,7 +168,10 @@ def main():
         dependencies = {name: future.result() for name, future in futures.items()}
 
     # Work in a fresh directory; never package the maintainer's MFA installation.
-    label = f"MaaUma-{version}-win-x64"
+    # MFA v2.15.2 ranks GitHub assets by filename and does not filter checksums.
+    # Give only the resource ZIP the win-x64 suffix so MFA selects it reliably.
+    label = f"MaaUma-{version}-portable"
+    update_name = f"MaaUma-{version}-resource-win-x64.zip"
     with tempfile.TemporaryDirectory(prefix="maauma-", dir=output) as workspace:
         work = Path(workspace)
         package = work / "stage" / label
@@ -153,22 +179,27 @@ def main():
         print("Assembling portable package...", flush=True)
         assemble(package, dependencies, interface, version)
         archive = work / (label + ".zip")
-        print("Writing ZIP...", flush=True)
+        update = work / update_name
+        print("Writing portable and resource update ZIPs...", flush=True)
         write_zip(package, archive, label)
+        write_zip(package, update, roots=UPDATE_ROOTS)
         # Verify an actual fresh extraction at a different, non-ASCII path.
         relocated = work / "解压 检查"
         print("Verifying fresh extraction...", flush=True)
         unpack(archive, relocated)
         app = relocated / label
-        subprocess.run([str(app / "python" / "python.exe"), "-B", str(SMOKE), str(app)],
-                       cwd=app, check=True, timeout=90)
+        verify(app)
+        print("Verifying resource replacement with the existing runtimes...", flush=True)
+        verify_update(update, app, work)
         archive.replace(output / archive.name)
+        update.replace(output / update.name)
 
     artifact = output / (label + ".zip")
     (output / (artifact.name + ".sha256")).write_text(
         f"{digest(artifact)}  {artifact.name}\n", encoding="ascii"
     )
-    print(f"Built {artifact} ({artifact.stat().st_size / 1024**2:.1f} MiB)")
+    for archive_path in (artifact, output / update_name):
+        print(f"Built {archive_path} ({archive_path.stat().st_size / 1024**2:.1f} MiB)")
 
 
 if __name__ == "__main__":

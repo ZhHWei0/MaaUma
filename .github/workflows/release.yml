@@ -30,8 +30,9 @@ jobs:
         with:
           name: MaaUma-win-x64
           path: |
-            dist/MaaUma-*-win-x64.zip
-            dist/MaaUma-*-win-x64.zip.sha256
+            dist/MaaUma-*-portable.zip
+            dist/MaaUma-*-portable.zip.sha256
+            dist/MaaUma-*-resource-win-x64.zip
           if-no-files-found: error
           compression-level: 0
 
@@ -53,6 +54,6 @@ jobs:
         run: |
           flags=()
           if [[ "$GITHUB_REF_NAME" == *-* ]]; then flags+=(--prerelease); fi
-          gh release create "$GITHUB_REF_NAME" dist/*.zip dist/*.zip.sha256 \
+          gh release create "$GITHUB_REF_NAME" dist/*-portable.zip dist/*-portable.zip.sha256 dist/*-resource-win-x64.zip \
             --verify-tag --draft "${flags[@]}" --title "MaaUma $GITHUB_REF_NAME" \
-            --notes "下载 MaaUma Windows x64 ZIP，完整解压后运行 Start MaaUma.cmd。包内已包含前端、运行时、OCR 模型与任务资源。前端使用 [MFAAvalonia v2.15.2 原版及对应源码](https://github.com/MaaXYZ/MFAAvalonia/releases/tag/v2.15.2)。"
+            --notes "首次使用或从未接入更新的旧版升级：下载 portable.zip，完整解压后运行 Start MaaUma.cmd。已接入更新的便携版可在 MFA 的版本更新设置中选择 GitHub 并更新资源；resource-win-x64.zip 由 MFA 下载，也可在网络不通时通过本地更新入口安装。前端使用 [MFAAvalonia v2.15.2 原版及对应源码](https://github.com/MaaXYZ/MFAAvalonia/releases/tag/v2.15.2)。"

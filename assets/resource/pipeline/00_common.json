@@ -12,21 +12,55 @@
   "回到主界面": {
     "recognition": {"type": "OCR", "param": {"expected": ["主页"], "roi": [0, 1120, 720, 160]}},
     "action": {"type": "Click"},
-    "next": ["主界面_已到达", "通用_关闭弹窗", "通用_点击返回"],
-    "timeout": 120000
+    "next": ["主界面_已到达", "通用_关闭弹窗", "通用_点击返回", "[JumpBack]通用_卡住时关闭弹窗"],
+    "timeout": 120000,
+    "on_error": ["[JumpBack]通用_超时后点击固定位置"]
   },
   "主界面_已到达": {
     "recognition": {"type": "OCR", "param": {"expected": ["主页"], "roi": [0, 1120, 720, 160]}},
     "next": []
   },
   "通用_关闭弹窗": {
-    "recognition": {"type": "TemplateMatch", "param": {"template": ["通用/关闭按钮.png"], "threshold": 0.80}},
+    "recognition": {"type": "And", "param": {"all_of": ["通用_识别关闭按钮"]}},
     "action": {"type": "Click"},
-    "next": ["主界面_已到达", "通用_关闭弹窗", "通用_点击返回"]
+    "next": ["主界面_已到达", "通用_关闭弹窗", "通用_点击返回", "[JumpBack]通用_卡住时关闭弹窗"],
+    "on_error": ["[JumpBack]通用_超时后点击固定位置"]
+  },
+  "通用_识别关闭按钮": {
+    "recognition": {"type": "Or", "param": {"any_of": [
+      {"recognition": {"type": "OCR", "param": {"expected": ["^\\s*(?:关\\s*闭|继\\s*续)\\s*$"], "roi": [220, 795, 290, 82]}}},
+      {"recognition": {"type": "OCR", "param": {"expected": ["^\\s*(?:关\\s*闭|继\\s*续)\\s*$"], "roi": [170, 1060, 373, 177]}}}
+    ]}}
+  },
+  "进入_取消活动首页弹窗": {
+    "recognition": {"type": "And", "param": {"all_of": [
+      {"recognition": {"type": "OCR", "param": {"expected": ["^\\s*前往\\s*活动\\s*首页\\s*$"], "roi": [386, 773, 272, 111]}}},
+      {"recognition": {"type": "OCR", "param": {"expected": ["^\\s*取\\s*消\\s*$"], "roi": [66, 773, 275, 111]}}}
+    ], "box_index": 1}},
+    "action": {"type": "Click"},
+    "post_delay": 1000,
+    "max_hit": 3,
+    "next": []
+  },
+  "通用_卡住时关闭弹窗": {
+    "recognition": {"type": "And", "param": {"all_of": ["通用_识别关闭按钮"]}},
+    "action": {"type": "Click"},
+    "post_delay": 1000,
+    "max_hit": 5,
+    "next": []
+  },
+  "通用_超时后点击固定位置": {
+    "max_hit": 1,
+    "recognition": {"type": "And", "param": {"all_of": ["通用_识别关闭按钮"]}},
+    "inverse": true,
+    "action": {"type": "Click", "param": {"target": [362, 1104, 1, 1]}},
+    "post_delay": 1000,
+    "next": []
   },
   "通用_点击返回": {
     "recognition": {"type": "TemplateMatch", "param": {"template": ["通用/返回按钮.png"], "threshold": 0.80}},
     "action": {"type": "Click"},
-    "next": ["主界面_已到达", "通用_关闭弹窗", "通用_点击返回"]
+    "next": ["主界面_已到达", "通用_关闭弹窗", "通用_点击返回", "[JumpBack]通用_卡住时关闭弹窗"],
+    "on_error": ["[JumpBack]通用_超时后点击固定位置"]
   }
 }

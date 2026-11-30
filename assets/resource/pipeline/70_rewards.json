@@ -3,14 +3,16 @@
     "next": ["领取奖励_奖励箱分支"]
   },
   "领取奖励_奖励箱分支": {
-    "next": ["领取奖励_奖励箱返回主页"],
-    "timeout": 120000
+    "next": ["领取奖励_奖励箱返回主页", "[JumpBack]通用_卡住时关闭弹窗"],
+    "timeout": 120000,
+    "on_error": ["[JumpBack]通用_超时后点击固定位置"]
   },
   "领取奖励_奖励箱返回主页": {
     "recognition": {"type": "And", "param": {"all_of": ["回到主界面"]}},
     "action": {"type": "Click"},
     "post_delay": 1000,
-    "next": ["领取奖励_点击奖励箱"]
+    "next": ["领取奖励_点击奖励箱", "[JumpBack]通用_卡住时关闭弹窗"],
+    "on_error": ["[JumpBack]通用_超时后点击固定位置"]
   },
   "领取奖励_点击奖励箱": {
     "recognition": {"type": "TemplateMatch", "param": {
@@ -21,26 +23,29 @@
     }},
     "action": {"type": "Click"},
     "post_delay": 1000,
-    "next": ["领取奖励_奖励箱一键领取"]
+    "next": ["领取奖励_奖励箱一键领取", "[JumpBack]通用_卡住时关闭弹窗"],
+    "on_error": ["[JumpBack]通用_超时后点击固定位置"]
   },
   "领取奖励_奖励箱一键领取": {
     "recognition": {"type": "OCR", "param": {"expected": ["全\\s*部\\s*领\\s*取", "一\\s*键\\s*领\\s*取"], "roi": [382, 1147, 276, 75]}},
     "action": {"type": "Click"},
     "post_delay": 1000,
-    "next": ["领取奖励_关闭邮箱领取结果"],
+    "next": ["领取奖励_关闭邮箱领取结果", "[JumpBack]通用_卡住时关闭弹窗"],
     "timeout": 3000,
     "rate_limit": 200,
     "on_error": ["领取奖励_跳过邮箱领取结果"]
   },
   "领取奖励_跳过邮箱领取结果": {
     "post_delay": 0,
-    "next": ["领取奖励_关闭奖励箱"]
+    "next": ["领取奖励_关闭奖励箱", "[JumpBack]通用_卡住时关闭弹窗"],
+    "on_error": ["[JumpBack]通用_超时后点击固定位置"]
   },
   "领取奖励_关闭邮箱领取结果": {
     "recognition": {"type": "OCR", "param": {"expected": ["关\\s*闭"], "roi": [201, 641, 319, 639]}},
     "action": {"type": "Click"},
     "post_delay": 1000,
-    "next": ["领取奖励_关闭奖励箱"]
+    "next": ["领取奖励_关闭奖励箱", "[JumpBack]通用_卡住时关闭弹窗"],
+    "on_error": ["[JumpBack]通用_超时后点击固定位置"]
   },
   "领取奖励_关闭奖励箱": {
     "recognition": {"type": "OCR", "param": {"expected": ["关\\s*闭"], "roi": [63, 1150, 260, 67]}},
@@ -49,14 +54,16 @@
     "next": ["领取奖励_任务奖励分支"]
   },
   "领取奖励_任务奖励分支": {
-    "next": ["领取奖励_任务返回主页"],
-    "timeout": 120000
+    "next": ["领取奖励_任务返回主页", "[JumpBack]通用_卡住时关闭弹窗"],
+    "timeout": 120000,
+    "on_error": ["[JumpBack]通用_超时后点击固定位置"]
   },
   "领取奖励_任务返回主页": {
     "recognition": {"type": "And", "param": {"all_of": ["回到主界面"]}},
     "action": {"type": "Click"},
     "post_delay": 1000,
-    "next": ["领取奖励_点击任务图标"]
+    "next": ["领取奖励_点击任务图标", "[JumpBack]通用_卡住时关闭弹窗"],
+    "on_error": ["[JumpBack]通用_超时后点击固定位置"]
   },
   "领取奖励_点击任务图标": {
     "recognition": {"type": "TemplateMatch", "param": {
@@ -67,7 +74,8 @@
     }},
     "action": {"type": "Click"},
     "post_delay": 1000,
-    "next": ["领取奖励_任务一键领取"]
+    "next": ["领取奖励_任务一键领取", "[JumpBack]通用_卡住时关闭弹窗"],
+    "on_error": ["[JumpBack]通用_超时后点击固定位置"]
   },
   "领取奖励_任务一键领取": {
     "recognition": {"type": "OCR", "param": {"expected": ["一\\s*键\\s*领\\s*取"], "roi": [229, 1043, 260, 76]}},
@@ -80,7 +88,7 @@
     "post_delay": 0,
     "timeout": 3000,
     "rate_limit": 200,
-    "next": ["领取奖励_关闭任务领取结果"],
+    "next": ["领取奖励_关闭任务领取结果", "[JumpBack]通用_卡住时关闭弹窗"],
     "on_error": ["领取奖励_活动限定任务分支"]
   },
   "领取奖励_关闭任务领取结果": {
@@ -94,20 +102,22 @@
     "post_delay": 0,
     "timeout": 5000,
     "rate_limit": 250,
-    "next": ["领取奖励_点击活动限定任务图标"],
+    "next": ["领取奖励_点击活动限定任务图标", "[JumpBack]通用_卡住时关闭弹窗"],
     "on_error": ["领取奖励_转盘德比分支"]
   },
   "领取奖励_点击活动限定任务图标": {
     "recognition": {"type": "TemplateMatch", "param": {"template": ["奖励/活动限定任务图标.png"], "roi": [521, 983, 199, 198], "green_mask": true, "threshold": 0.85}},
     "action": {"type": "Click"},
     "post_delay": 1000,
-    "next": ["领取奖励_点击剧情活动任务"]
+    "next": ["领取奖励_点击剧情活动任务", "[JumpBack]通用_卡住时关闭弹窗"],
+    "on_error": ["[JumpBack]通用_超时后点击固定位置"]
   },
   "领取奖励_点击剧情活动任务": {
-    "recognition": {"type": "OCR", "param": {"expected": ["剧\\s*情\\s*活\\s*动"], "roi": [42, 365, 641, 122]}},
+    "recognition": {"type": "OCR", "param": {"expected": ["剧\\s*情\\s*活\\s*动"], "roi": [42, 365, 641, 248]}},
     "action": {"type": "Click"},
     "post_delay": 1000,
-    "next": ["领取奖励_活动任务一键领取"]
+    "next": ["领取奖励_活动任务一键领取", "[JumpBack]通用_卡住时关闭弹窗"],
+    "on_error": ["[JumpBack]通用_超时后点击固定位置"]
   },
   "领取奖励_活动任务一键领取": {
     "recognition": {"type": "And", "param": {"all_of": ["领取奖励_任务一键领取"]}},
@@ -120,7 +130,7 @@
     "post_delay": 0,
     "timeout": 3000,
     "rate_limit": 200,
-    "next": ["领取奖励_关闭活动领取结果"],
+    "next": ["领取奖励_关闭活动领取结果", "[JumpBack]通用_卡住时关闭弹窗"],
     "on_error": ["领取奖励_转盘德比分支"]
   },
   "领取奖励_关闭活动领取结果": {
@@ -140,7 +150,7 @@
     "recognition": {"type": "And", "param": {"all_of": ["回到主界面"]}},
     "action": {"type": "Click"},
     "post_delay": 1000,
-    "next": ["领取奖励_点击剧情活动图标"],
+    "next": ["领取奖励_转盘德比选择剧情活动", "领取奖励_点击剧情活动图标", "[JumpBack]通用_卡住时关闭弹窗"],
     "timeout": 5000,
     "rate_limit": 250,
     "on_error": ["领取奖励_完成"]
@@ -149,18 +159,32 @@
     "recognition": {"type": "TemplateMatch", "param": {"template": ["奖励/剧情活动图标.png"], "roi": [521, 983, 199, 198], "green_mask": true, "threshold": 0.85}},
     "action": {"type": "Click"},
     "post_delay": 1000,
-    "next": ["领取奖励_点击转盘德比"]
+    "next": ["领取奖励_点击转盘德比", "领取奖励_转盘德比选择剧情活动", "[JumpBack]通用_卡住时关闭弹窗"],
+    "on_error": ["[JumpBack]通用_超时后点击固定位置"]
+  },
+  "领取奖励_转盘德比选择剧情活动": {
+    "recognition": {"type": "And", "param": {"all_of": [
+      {"recognition": {"type": "OCR", "param": {"expected": ["活动\\s*限定\\s*任务"], "roi": [145, 245, 430, 125]}}},
+      "领取奖励_点击剧情活动任务"
+    ], "box_index": 1}},
+    "action": {"type": "Click"},
+    "post_delay": 1000,
+    "max_hit": 3,
+    "next": ["领取奖励_点击转盘德比", "领取奖励_点击剧情活动图标", "领取奖励_转盘德比选择剧情活动", "[JumpBack]通用_卡住时关闭弹窗"],
+    "on_error": ["[JumpBack]通用_超时后点击固定位置"]
   },
   "领取奖励_点击转盘德比": {
     "recognition": {"type": "OCR", "param": {"expected": ["轮\\s*盘\\s*德\\s*比"], "roi": [10, 813, 697, 144]}},
     "action": {"type": "Click"},
     "post_delay": 1000,
-    "next": ["领取奖励_转盘德比选项"]
+    "next": ["领取奖励_转盘德比选项", "[JumpBack]通用_卡住时关闭弹窗"],
+    "on_error": ["[JumpBack]通用_超时后点击固定位置"]
   },
   "领取奖励_转盘德比选项": {
     "recognition": {"type": "OCR", "param": {"expected": ["选\\s*项"], "roi": [544, 73, 176, 142]}},
     "action": {"type": "Click"},
-    "next": ["领取奖励_转盘德比已开启", "领取奖励_转盘德比切换开启"]
+    "next": ["领取奖励_转盘德比已开启", "领取奖励_转盘德比切换开启", "[JumpBack]通用_卡住时关闭弹窗"],
+    "on_error": ["[JumpBack]通用_超时后点击固定位置"]
   },
   "领取奖励_转盘德比已开启": {
     "recognition": {"type": "OCR", "param": {"expected": ["^\\s*开\\s*$"], "roi": [503, 161, 157, 79]}},
@@ -177,12 +201,14 @@
   "领取奖励_转盘德比点击设置位置": {
     "action": {"type": "Click", "param": {"target": [218, 540, 1, 1]}},
     "pre_delay": 0,
-    "next": ["领取奖励_转盘德比保存选项"]
+    "next": ["领取奖励_转盘德比保存选项", "[JumpBack]通用_卡住时关闭弹窗"],
+    "on_error": ["[JumpBack]通用_超时后点击固定位置"]
   },
   "领取奖励_转盘德比保存选项": {
     "recognition": {"type": "OCR", "param": {"expected": ["保\\s*存"], "roi": [377, 1146, 283, 77]}},
     "action": {"type": "Click"},
-    "next": ["领取奖励_转盘德比关闭提示"]
+    "next": ["领取奖励_转盘德比关闭提示", "[JumpBack]通用_卡住时关闭弹窗"],
+    "on_error": ["[JumpBack]通用_超时后点击固定位置"]
   },
   "领取奖励_转盘德比关闭提示": {
     "recognition": {"type": "OCR", "param": {"expected": ["关\\s*闭"], "roi": [216, 797, 288, 73]}},

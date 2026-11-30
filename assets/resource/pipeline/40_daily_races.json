@@ -1,31 +1,36 @@
 {
   "日常赛事": {
-    "next": ["日常赛事_点击赛事入口"],
-    "timeout": 120000
+    "next": ["日常赛事_点击赛事入口", "[JumpBack]通用_卡住时关闭弹窗"],
+    "timeout": 120000,
+    "on_error": ["[JumpBack]通用_超时后点击固定位置"]
   },
   "日常赛事_点击赛事入口": {
     "recognition": {"type": "And", "param": {"all_of": ["主界面_已到达"]}},
     "action": {"type": "Click", "param": {"target": [523, 1223, 1, 2]}},
-    "next": ["日常赛事_点击日常安排"]
+    "next": ["日常赛事_点击日常安排", "[JumpBack]通用_卡住时关闭弹窗"],
+    "on_error": ["[JumpBack]通用_超时后点击固定位置"]
   },
   "日常赛事_点击日常安排": {
     "recognition": {"type": "OCR", "param": {"expected": ["日常安排"], "roi": [47, 945, 330, 192]}},
     "action": {"type": "Click"},
-    "next": ["日常赛事_点击日常赛事"]
+    "next": ["日常赛事_点击日常赛事", "[JumpBack]通用_卡住时关闭弹窗"],
+    "on_error": ["[JumpBack]通用_超时后点击固定位置"]
   },
   "日常赛事_点击日常赛事": {
     "recognition": {"type": "OCR", "param": {"expected": ["日常赛事"], "roi": [107, 955, 203, 91]}},
     "action": {"type": "Click"},
     "post_delay": 1000,
-    "next": ["日常赛事_入场券已用完", "日常赛事_入场券可用"]
+    "next": ["日常赛事_入场券已用完", "日常赛事_入场券可用", "[JumpBack]通用_卡住时关闭弹窗"],
+    "on_error": ["[JumpBack]通用_超时后点击固定位置"]
   },
   "日常赛事_入场券已用完": {
-    "recognition": {"type": "OCR", "param": {"expected": ["^\\s*[0０]\\s*[/／]\\s*[3３]\\s*$"], "roi": [607, 10, 86, 32]}},
+    "recognition": {"type": "OCR", "param": {"expected": ["^\\s*[0０]\\s*[/／]\\s*[36３６]\\s*$"], "roi": [607, 10, 86, 32]}},
     "next": ["日常赛事_日常部分完成"]
   },
   "日常赛事_入场券可用": {
-    "recognition": {"type": "OCR", "param": {"expected": ["^\\s*[1-9１-９][0-9０-９]*\\s*[/／]\\s*[3３]\\s*$"], "roi": [607, 10, 86, 32]}},
-    "next": ["日常赛事_金币_选择月光奖"]
+    "recognition": {"type": "OCR", "param": {"expected": ["^\\s*[1-9１-９][0-9０-９]*\\s*[/／]\\s*[36３６]\\s*$"], "roi": [607, 10, 86, 32]}},
+    "next": ["日常赛事_金币_选择月光奖", "[JumpBack]通用_卡住时关闭弹窗"],
+    "on_error": ["[JumpBack]通用_超时后点击固定位置"]
   },
   "日常赛事_金币_选择月光奖": {
     "recognition": {"type": "OCR", "param": {"expected": ["月光奖"], "roi": [233, 617, 137, 73]}},
@@ -42,16 +47,19 @@
   "日常赛事_点击赛事": {
     "action": {"type": "Click", "param": {"target": [430, 690, 1, 1]}},
     "post_delay": 1000,
-    "next": ["日常赛事_多次参赛已开启", "日常赛事_开启多次参赛"]
+    "next": ["日常赛事_多次参赛已开启", "日常赛事_开启多次参赛", "[JumpBack]通用_卡住时关闭弹窗"],
+    "on_error": ["[JumpBack]通用_超时后点击固定位置"]
   },
   "日常赛事_多次参赛已开启": {
     "recognition": {"type": "OCR", "param": {"expected": ["多次参赛\\s*[：:]\\s*开"], "roi": [242, 1044, 236, 99]}},
-    "next": ["日常赛事_点击参赛"]
+    "next": ["日常赛事_点击参赛", "[JumpBack]通用_卡住时关闭弹窗"],
+    "on_error": ["[JumpBack]通用_超时后点击固定位置"]
   },
   "日常赛事_开启多次参赛": {
     "recognition": {"type": "OCR", "param": {"expected": ["多次参赛\\s*[：:]\\s*关"], "roi": [242, 1044, 236, 99]}},
     "action": {"type": "Click"},
-    "next": ["日常赛事_多次参赛已开启"]
+    "next": ["日常赛事_多次参赛已开启", "[JumpBack]通用_卡住时关闭弹窗"],
+    "on_error": ["[JumpBack]通用_超时后点击固定位置"]
   },
   "日常赛事_点击参赛": {
     "recognition": {"type": "OCR", "param": {"expected": ["参赛"], "roi": [380, 1147, 276, 70]}},
@@ -61,32 +69,38 @@
   },
   "日常赛事_打开排序筛选": {
     "action": {"type": "Click", "param": {"target": [495, 991, 1, 1]}},
-    "next": ["日常赛事_选择评价排序"]
+    "next": ["日常赛事_选择评价排序", "[JumpBack]通用_卡住时关闭弹窗"],
+    "on_error": ["[JumpBack]通用_超时后点击固定位置"]
   },
   "日常赛事_选择评价排序": {
     "recognition": {"type": "OCR", "param": {"expected": ["评价"], "roi": [16, 228, 186, 89]}},
     "action": {"type": "Click"},
-    "next": ["日常赛事_打开筛选"]
+    "next": ["日常赛事_打开筛选", "[JumpBack]通用_卡住时关闭弹窗"],
+    "on_error": ["[JumpBack]通用_超时后点击固定位置"]
   },
   "日常赛事_打开筛选": {
     "recognition": {"type": "OCR", "param": {"expected": ["筛选"], "roi": [461, 106, 142, 65]}},
     "action": {"type": "Click"},
-    "next": ["日常赛事_重置筛选项"]
+    "next": ["日常赛事_重置筛选项", "[JumpBack]通用_卡住时关闭弹窗"],
+    "on_error": ["[JumpBack]通用_超时后点击固定位置"]
   },
   "日常赛事_重置筛选项": {
     "recognition": {"type": "OCR", "param": {"expected": ["重置筛选项"], "roi": [452, 1045, 158, 36]}},
     "action": {"type": "Click"},
-    "next": ["日常赛事_筛选距离"]
+    "next": ["日常赛事_筛选距离", "[JumpBack]通用_卡住时关闭弹窗"],
+    "on_error": ["[JumpBack]通用_超时后点击固定位置"]
   },
   "日常赛事_筛选距离": {
     "recognition": {"type": "OCR", "param": {"expected": ["英里"], "roi": [36, 368, 629, 175]}},
     "action": {"type": "Click"},
-    "next": ["日常赛事_确认筛选"]
+    "next": ["日常赛事_确认筛选", "[JumpBack]通用_卡住时关闭弹窗"],
+    "on_error": ["[JumpBack]通用_超时后点击固定位置"]
   },
   "日常赛事_确认筛选": {
     "recognition": {"type": "OCR", "param": {"expected": ["确定"], "roi": [378, 1145, 285, 76]}},
     "action": {"type": "Click"},
-    "next": ["日常赛事_已按降序排列", "日常赛事_切换为降序"]
+    "next": ["日常赛事_已按降序排列", "日常赛事_切换为降序", "[JumpBack]通用_卡住时关闭弹窗"],
+    "on_error": ["[JumpBack]通用_超时后点击固定位置"]
   },
   "日常赛事_已按降序排列": {
     "recognition": {"type": "OCR", "param": {"expected": ["降序"], "roi": [573, 958, 120, 68]}},
@@ -95,7 +109,8 @@
   "日常赛事_切换为降序": {
     "recognition": {"type": "OCR", "param": {"expected": ["升序"], "roi": [573, 958, 120, 68]}},
     "action": {"type": "Click"},
-    "next": ["日常赛事_已按降序排列"]
+    "next": ["日常赛事_已按降序排列", "[JumpBack]通用_卡住时关闭弹窗"],
+    "on_error": ["[JumpBack]通用_超时后点击固定位置"]
   },
   "日常赛事_预先滑动三次": {
     "action": {"type": "Swipe", "param": {"begin": [344, 690], "end": [336, 1243], "duration": 1000}},
@@ -116,10 +131,11 @@
         }
       }
     },
-    "next": ["日常赛事_确认选择"]
+    "next": ["日常赛事_确认选择", "[JumpBack]通用_卡住时关闭弹窗"],
+    "on_error": ["[JumpBack]通用_超时后点击固定位置"]
   },
   "日常赛事_读取列表数字": {
-    "recognition": {"type": "OCR", "param": {"expected": ["^\\s*[0-9０-９][0-9０-９,，\\s]*$"], "roi": [1, 633, 157, 176]}},
+    "recognition": {"type": "OCR", "param": {"replace": [["^\\s*([0-9０-９]{1,3})\\s*[.．]\\s*([0-9０-９]{3})\\s*$", "$1,$2"]], "expected": ["^\\s*[0-9０-９][0-9０-９,，\\s]*$"], "roi": [1, 633, 157, 176]}},
     "next": []
   },
   "日常赛事_再次滑动并等待": {
@@ -142,13 +158,15 @@
   "日常赛事_固定位置点击三次": {
     "action": {"type": "Click", "param": {"target": [522, 650, 1, 1]}},
     "repeat": 3,
-    "next": ["日常赛事_确认参赛"]
+    "next": ["日常赛事_确认参赛", "[JumpBack]通用_卡住时关闭弹窗"],
+    "on_error": ["[JumpBack]通用_超时后点击固定位置"]
   },
   "日常赛事_确认参赛": {
     "recognition": {"type": "OCR", "param": {"expected": ["参赛"], "roi": [375, 801, 283, 69]}},
     "action": {"type": "Click"},
     "post_delay": 5000,
-    "next": ["日常赛事_关闭比赛结果"]
+    "next": ["日常赛事_关闭比赛结果", "[JumpBack]通用_卡住时关闭弹窗"],
+    "on_error": ["[JumpBack]通用_超时后点击固定位置"]
   },
   "日常赛事_关闭比赛结果": {
     "recognition": {"type": "OCR", "param": {"expected": ["关闭"], "roi": [221, 1141, 279, 83]}},
@@ -157,6 +175,6 @@
   },
   "日常赛事_日常部分完成": {
     "post_delay": 1000,
-    "next": ["[JumpBack]通用_检测限时售卖弹窗", "日常传奇赛事_退出日常赛事页面", "日常传奇赛事_点击赛事入口"]
+    "next": ["[JumpBack]通用_检测限时售卖弹窗", "日常传奇赛事_退出日常赛事页面", "[JumpBack]通用_卡住时关闭弹窗", "日常传奇赛事_点击赛事入口"]
   }
 }

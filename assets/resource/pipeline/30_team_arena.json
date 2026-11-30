@@ -1,18 +1,28 @@
 {
   "团队竞技场": {
-    "next": ["团队竞技场_点击赛事入口"],
-    "timeout": 120000
+    "next": ["[JumpBack]通用_检测限时售卖弹窗", "团队竞技场_返回主页", "[JumpBack]通用_卡住时关闭弹窗", "[JumpBack]通用_点击返回"],
+    "timeout": 120000,
+    "on_error": ["[JumpBack]通用_超时后点击固定位置"]
+  },
+  "团队竞技场_返回主页": {
+    "recognition": {"type": "And", "param": {"all_of": ["回到主界面"]}},
+    "action": {"type": "Click"},
+    "post_delay": 1000,
+    "next": ["团队竞技场_点击赛事入口", "[JumpBack]通用_卡住时关闭弹窗"],
+    "on_error": ["[JumpBack]通用_超时后点击固定位置"]
   },
   "团队竞技场_点击赛事入口": {
     "recognition": {"type": "And", "param": {"all_of": ["主界面_已到达"]}},
     "action": {"type": "Click", "param": {"target": [523, 1223, 1, 2]}},
     "post_delay": 1000,
-    "next": ["团队竞技场_点击团队竞技场"]
+    "next": ["团队竞技场_点击团队竞技场", "[JumpBack]通用_卡住时关闭弹窗"],
+    "on_error": ["[JumpBack]通用_超时后点击固定位置"]
   },
   "团队竞技场_点击团队竞技场": {
     "recognition": {"type": "OCR", "param": {"expected": ["团队\\s*竞技场"], "roi": [80, 887, 259, 58]}},
     "action": {"type": "Click"},
-    "next": ["团队竞技场_点击团队赛事"]
+    "next": ["团队竞技场_点击团队赛事", "[JumpBack]通用_卡住时关闭弹窗"],
+    "on_error": ["[JumpBack]通用_超时后点击固定位置"]
   },
   "团队竞技场_点击团队赛事": {
     "recognition": {"type": "OCR", "param": {"expected": ["团队\\s*赛事"], "roi": [126, 745, 471, 132]}},
@@ -20,12 +30,13 @@
     "post_delay": 2000,
     "timeout": 3000,
     "rate_limit": 200,
-    "next": ["团队竞技场_首次进入竞技值不足"],
+    "next": ["团队竞技场_首次进入竞技值不足", "[JumpBack]通用_卡住时关闭弹窗"],
     "on_error": ["团队竞技场_选择对手"]
   },
   "团队竞技场_首次进入竞技值不足": {
     "recognition": {"type": "And", "param": {"all_of": ["团队竞技场_竞技值不足"]}},
-    "next": ["团队竞技场_首次进入拒绝补充竞技值"]
+    "next": ["团队竞技场_首次进入拒绝补充竞技值", "[JumpBack]通用_卡住时关闭弹窗"],
+    "on_error": ["[JumpBack]通用_超时后点击固定位置"]
   },
   "团队竞技场_首次进入拒绝补充竞技值": {
     "recognition": {"type": "And", "param": {"all_of": ["团队竞技场_拒绝补充竞技值"]}},
@@ -40,27 +51,32 @@
   },
   "团队竞技场_选择对手": {
     "action": {"type": "Click", "param": {"target": [363, 349, 1, 1]}},
-    "next": ["团队竞技场_选择对手后继续"]
+    "next": ["团队竞技场_选择对手后继续", "[JumpBack]通用_卡住时关闭弹窗"],
+    "on_error": ["[JumpBack]通用_超时后点击固定位置"]
   },
   "团队竞技场_选择对手后继续": {
     "recognition": {"type": "OCR", "param": {"expected": ["继\\s*续"], "roi": [222, 1043, 274, 78]}},
     "action": {"type": "Click"},
-    "next": ["团队竞技场_确认参赛"]
+    "next": ["团队竞技场_确认参赛", "[JumpBack]通用_卡住时关闭弹窗"],
+    "on_error": ["[JumpBack]通用_超时后点击固定位置"]
   },
   "团队竞技场_确认参赛": {
     "recognition": {"type": "OCR", "param": {"expected": ["参赛"], "roi": [381, 863, 261, 100]}},
     "action": {"type": "Click"},
     "post_delay": 1000,
-    "next": ["团队竞技场_缩短版已开启", "团队竞技场_开启缩短版"]
+    "next": ["团队竞技场_缩短版已开启", "团队竞技场_开启缩短版", "[JumpBack]通用_卡住时关闭弹窗"],
+    "on_error": ["[JumpBack]通用_超时后点击固定位置"]
   },
   "团队竞技场_缩短版已开启": {
     "recognition": {"type": "OCR", "param": {"expected": ["缩短版\\s*[：:]\\s*开"], "roi": [278, 1039, 164, 55]}},
-    "next": ["团队竞技场_查看各赛事结果"]
+    "next": ["团队竞技场_查看各赛事结果", "[JumpBack]通用_卡住时关闭弹窗"],
+    "on_error": ["[JumpBack]通用_超时后点击固定位置"]
   },
   "团队竞技场_开启缩短版": {
     "recognition": {"type": "OCR", "param": {"expected": ["缩短版\\s*[：:]\\s*关"], "roi": [278, 1039, 164, 55]}},
     "action": {"type": "Click"},
-    "next": ["团队竞技场_缩短版已开启"]
+    "next": ["团队竞技场_缩短版已开启", "[JumpBack]通用_卡住时关闭弹窗"],
+    "on_error": ["[JumpBack]通用_超时后点击固定位置"]
   },
   "团队竞技场_查看各赛事结果": {
     "recognition": {"type": "OCR", "param": {"expected": ["查看\\s*各赛事\\s*结果"], "roi": [213, 1128, 289, 113]}},
@@ -71,7 +87,8 @@
   "团队竞技场_固定位置跳过结果动画": {
     "action": {"type": "Click", "param": {"target": [658, 1166, 1, 1]}},
     "post_delay": 1000,
-    "next": ["团队竞技场_结果页继续", "团队竞技场_跳过结果动画"]
+    "next": ["团队竞技场_结果页继续", "团队竞技场_跳过结果动画", "[JumpBack]通用_卡住时关闭弹窗"],
+    "on_error": ["[JumpBack]通用_超时后点击固定位置"]
   },
   "团队竞技场_跳过结果动画": {
     "recognition": {"type": "TemplateMatch", "param": {
@@ -79,7 +96,8 @@
     }},
     "action": {"type": "Click", "param": {"target": [658, 1166, 1, 1]}},
     "post_delay": 1000,
-    "next": ["团队竞技场_结果页继续", "团队竞技场_跳过结果动画"]
+    "next": ["团队竞技场_结果页继续", "团队竞技场_跳过结果动画", "[JumpBack]通用_卡住时关闭弹窗"],
+    "on_error": ["[JumpBack]通用_超时后点击固定位置"]
   },
   "团队竞技场_结果页继续": {
     "recognition": {"type": "OCR", "param": {"expected": ["继\\s*续"], "roi": [220, 1076, 284, 81]}},
@@ -93,7 +111,7 @@
   "团队竞技场_等待识别下一步": {
     "timeout": 3000,
     "rate_limit": 200,
-    "next": ["[JumpBack]通用_检测限时售卖弹窗", "团队竞技场_识别下一步", "团队竞技场_直接识别下一步", "团队竞技场_奖励弹窗继续", "团队竞技场_再次参赛"],
+    "next": ["[JumpBack]通用_检测限时售卖弹窗", "团队竞技场_识别下一步", "团队竞技场_直接识别下一步", "团队竞技场_奖励弹窗继续", "团队竞技场_再次参赛", "[JumpBack]通用_卡住时关闭弹窗"],
     "on_error": ["团队竞技场_点击下一步备用位置"]
   },
   "团队竞技场_识别下一步": {
@@ -119,13 +137,15 @@
   },
   "团队竞技场_检查奖励弹窗": {
     "post_delay": 1000,
-    "next": ["[JumpBack]通用_检测限时售卖弹窗", "团队竞技场_奖励弹窗继续", "团队竞技场_再次参赛", "团队竞技场_识别下一步", "团队竞技场_直接识别下一步", "团队竞技场_结果页重试下一步"]
+    "next": ["[JumpBack]通用_检测限时售卖弹窗", "团队竞技场_奖励弹窗继续", "团队竞技场_再次参赛", "团队竞技场_识别下一步", "团队竞技场_直接识别下一步", "团队竞技场_结果页重试下一步", "[JumpBack]通用_卡住时关闭弹窗"],
+    "on_error": ["[JumpBack]通用_超时后点击固定位置"]
   },
   "团队竞技场_奖励弹窗继续": {
     "recognition": {"type": "OCR", "param": {"expected": ["继\\s*续"], "roi": [205, 1131, 309, 97]}},
     "action": {"type": "Click"},
     "post_delay": 1000,
-    "next": ["[JumpBack]通用_检测限时售卖弹窗", "团队竞技场_再次参赛"]
+    "next": ["[JumpBack]通用_检测限时售卖弹窗", "团队竞技场_再次参赛", "[JumpBack]通用_卡住时关闭弹窗"],
+    "on_error": ["[JumpBack]通用_超时后点击固定位置"]
   },
   "团队竞技场_再次参赛": {
     "recognition": {"type": "OCR", "param": {"expected": ["再次\\s*参赛"], "roi": [103, 1163, 187, 68]}},
@@ -133,12 +153,13 @@
     "post_delay": 2000,
     "timeout": 3000,
     "rate_limit": 200,
-    "next": ["团队竞技场_竞技值不足"],
+    "next": ["团队竞技场_竞技值不足", "[JumpBack]通用_卡住时关闭弹窗"],
     "on_error": ["团队竞技场_单次比赛完成"]
   },
   "团队竞技场_竞技值不足": {
     "recognition": {"type": "OCR", "param": {"expected": ["竞技值\\s*不足"], "roi": [255, 580, 207, 115]}},
-    "next": ["团队竞技场_拒绝补充竞技值"]
+    "next": ["团队竞技场_拒绝补充竞技值", "[JumpBack]通用_卡住时关闭弹窗"],
+    "on_error": ["[JumpBack]通用_超时后点击固定位置"]
   },
   "团队竞技场_拒绝补充竞技值": {
     "recognition": {"type": "OCR", "param": {"expected": ["否"], "roi": [66, 801, 277, 72]}},

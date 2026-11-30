@@ -50,6 +50,40 @@ def active(context: Context, deadline: float) -> bool:
     return not context.tasker.stopping and time.monotonic() < deadline
 
 
+@AgentServer.custom_action("ClubSelectRequestFlag")
+class ClubSelectRequestFlag(CustomAction):
+    def run(self, context: Context, argv: CustomAction.RunArg) -> bool:
+        log = logging.getLogger("maauma.club")
+        try:
+            params = json.loads(argv.custom_action_param)
+            deadline = time.monotonic() + params["timeout_ms"] / 1000
+            while active(context, deadline):
+                job = context.tasker.controller.post_screencap().wait()
+                if not job.succeeded or not active(context, deadline):
+                    break
+                match = context.run_recognition(params["ocr_node"], job.get())
+                if not active(context, deadline):
+                    break
+                if match and match.hit:
+                    result = context.run_action(params["click_node"], box=tuple(match.box))
+                    return bool(result and result.success)
+
+                # Do not start a swipe if the remaining time cannot fit the gesture.
+                if deadline - time.monotonic() < 0.25:
+                    break
+                result = context.run_action(params["swipe_node"])
+                if not result or not result.success:
+                    log.warning("Club flag list swipe failed")
+                    return False
+                time.sleep(min(0.2, max(0.0, deadline - time.monotonic())))
+
+            log.warning("Requested club flag not found before stop or %s ms timeout", params["timeout_ms"])
+            return False
+        except Exception:
+            log.exception("Club flag selection failed")
+            return False
+
+
 @AgentServer.custom_action("DailyRaceSelectStableNumber")
 class DailyRaceSelectStableNumber(CustomAction):
     def run(self, context: Context, argv: CustomAction.RunArg) -> bool:
@@ -105,6 +139,7 @@ class RewardDerbySpin(CustomAction):
             spin_point = None
             probe_attempts = 0
             after_result = False
+            stopping_for_balance = False
             log = logging.getLogger("maauma.reward_derby")
 
             def running():
@@ -124,12 +159,26 @@ class RewardDerbySpin(CustomAction):
                 if not frame_job.succeeded or not running():
                     return False
                 frame = frame_job.get()
-                insufficient = context.run_recognition(insufficient_node, frame)
-                if not running():
-                    return False
-                if insufficient and insufficient.hit:
-                    log.info("Game reported insufficient derby coins; finished")
-                    return True
+                if not stopping_for_balance:
+                    insufficient = context.run_recognition(insufficient_node, frame)
+                    if not running():
+                        return False
+                    if insufficient and insufficient.hit:
+                        log.info("Game reported insufficient derby coins; waiting for Close")
+                        stopping_for_balance = True
+                        deadline = time.monotonic() + stage_timeout
+
+                if stopping_for_balance:
+                    close = context.run_recognition(close_node, frame)
+                    if close and close.hit:
+                        if not click(close_node, tuple(close.box)):
+                            log.warning("Could not close the insufficient derby coins popup")
+                            return False
+                        log.info("Closed the insufficient derby coins popup; finished")
+                        return True
+                    # Wait for the dialog button without clicking the wheel again.
+                    time.sleep(min(interval, 0.1))
+                    continue
 
                 close = context.run_recognition(close_node, frame) if spin_point is not None or after_result else None
                 if close and close.hit:
