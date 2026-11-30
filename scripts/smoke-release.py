@@ -54,6 +54,7 @@ def main(root):
                 assert client.bind(resource)
                 assert client.connect(), f"MaaUma Agent did not connect (exit={child.poll()})"
                 assert {
+                    "ClubSelectRequestFlag",
                     "DailyRaceSelectStableNumber",
                     "DailyLegendSelectCard",
                     "DailyLegendConfigureRaceFilter",

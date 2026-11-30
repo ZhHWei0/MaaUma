@@ -7,16 +7,16 @@
 在 Windows x64 上使用 Python 3.12，在仓库根目录运行：
 
 ```powershell
-python -X utf8 scripts/build-release.py --version v0.2.1
+python -X utf8 scripts/build-release.py --version v0.3.0
 ```
 
 省略 `--version` 会读取 `assets/interface.json` 中的版本。脚本自动下载锁定的官方 MFA、.NET、嵌入式 Python、Agent wheels、中文 OCR 模型，按 `scripts/release-dependencies.json` 校验后缓存到 `build/release-cache/`。不需要事先安装 MFA、准备模型或安装 Python 依赖。可通过 `--cache` 和 `--output` 更改目录。
 
-以 v0.2.1 为例，脚本在 `dist/` 生成三个文件：
+以 v0.3.0 为例，脚本在 `dist/` 生成三个文件：
 
-- `MaaUma-v0.2.1-portable.zip`：Windows x64 便携包，包含运行时、[快速开始](quick-start.md) 和 [第三方声明](third-party.md)。
-- `MaaUma-v0.2.1-portable.zip.sha256`：供用户校验便携包。
-- `MaaUma-v0.2.1-resource-win-x64.zip`：MFA 资源更新包，包含根目录的 `interface.json`、`resource/`（含 OCR）和 `agent/`，复用便携版已有的运行时。GitHub 为附件提供 SHA256；不上传带 `win-x64` 的额外校验附件，避免与更新包同优先级。
+- `MaaUma-v0.3.0-portable.zip`：Windows x64 便携包，包含运行时、[快速开始](quick-start.md) 和 [第三方声明](third-party.md)。
+- `MaaUma-v0.3.0-portable.zip.sha256`：供用户校验便携包。
+- `MaaUma-v0.3.0-resource-win-x64.zip`：MFA 资源更新包，包含根目录的 `interface.json`、`resource/`（含 OCR）和 `agent/`，复用便携版已有的运行时。GitHub 为附件提供 SHA256；不上传带 `win-x64` 的额外校验附件，避免与更新包同优先级。
 
 脚本分别验证便携包全新解压和替换资源后的运行环境，检查 MaaFramework 加载项目资源并连接 Agent；不启动游戏或模拟器。
 
@@ -27,8 +27,8 @@ python -X utf8 scripts/build-release.py --version v0.2.1
 3. 正式发版时在所需提交上创建并推送版本标签，例如：
 
    ```powershell
-   git tag v0.2.1
-   git push origin v0.2.1
+   git tag v0.3.0
+   git push origin v0.3.0
    ```
 
 4. 工作流会构建 ZIP 并创建 **Draft Release**。核对版本、压缩包和说明后，在 Releases 中点击 **Publish release**。用户首次安装时下载 `portable.zip`；已接入更新的便携版可直接在 MFA 更新资源。
