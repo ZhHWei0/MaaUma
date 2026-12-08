@@ -49,17 +49,17 @@
   },
   "日常传奇赛事_入场券可用": {
     "recognition": {"type": "OCR", "param": {"expected": ["^\\s*[1-9１-９][0-9０-９]*\\s*[/／]\\s*[1１]\\s*$"], "roi": [607, 10, 86, 32]}},
-    "next": ["日常传奇赛事_复位列表"]
+    "next": ["日常传奇赛事_查找并选择卡片"]
   },
   "临时测试_传奇赛事选卡": {
-    "next": ["日常传奇赛事_复位列表"]
+    "next": ["日常传奇赛事_查找并选择卡片"]
   },
   "日常传奇赛事_复位列表": {
     "action": {"type": "Swipe", "param": {"begin": [406, 557], "end": [410, 1191], "duration": 700}},
     "repeat": 3,
     "pre_delay": 0,
     "post_delay": 1000,
-    "next": ["日常传奇赛事_查找并选择卡片"]
+    "next": []
   },
   "日常传奇赛事_查找并选择卡片": {
     "action": {"type": "Custom", "param": {
@@ -164,19 +164,13 @@
   },
   "日常传奇赛事_已按降序排列": {
     "recognition": {"type": "OCR", "param": {"expected": ["降序"], "roi": [573, 958, 120, 68]}},
-    "next": ["日常传奇赛事_预先滑动三次"]
+    "next": ["日常传奇赛事_比较数字并选择"]
   },
   "日常传奇赛事_切换为降序": {
     "recognition": {"type": "OCR", "param": {"expected": ["升序"], "roi": [573, 958, 120, 68]}},
     "action": {"type": "Click"},
     "next": ["日常传奇赛事_已按降序排列", "[JumpBack]通用_卡住时关闭弹窗"],
     "on_error": ["[JumpBack]通用_超时后点击固定位置"]
-  },
-  "日常传奇赛事_预先滑动三次": {
-    "action": {"type": "Swipe", "param": {"begin": [344, 690], "end": [336, 1243], "duration": 1000}},
-    "repeat": 3,
-    "post_delay": 1000,
-    "next": ["日常传奇赛事_比较数字并选择"]
   },
   "日常传奇赛事_比较数字并选择": {
     "action": {"type": "Custom", "param": {

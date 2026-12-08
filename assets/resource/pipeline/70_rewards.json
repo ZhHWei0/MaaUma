@@ -30,27 +30,33 @@
     "recognition": {"type": "OCR", "param": {"expected": ["全\\s*部\\s*领\\s*取", "一\\s*键\\s*领\\s*取"], "roi": [382, 1147, 276, 75]}},
     "action": {"type": "Click"},
     "post_delay": 1000,
-    "next": ["领取奖励_关闭邮箱领取结果", "[JumpBack]通用_卡住时关闭弹窗"],
+    "next": ["领取奖励_关闭邮箱领取结果"],
     "timeout": 3000,
     "rate_limit": 200,
-    "on_error": ["领取奖励_跳过邮箱领取结果"]
+    "on_error": ["领取奖励_退出邮箱"]
   },
-  "领取奖励_跳过邮箱领取结果": {
+  "领取奖励_退出邮箱": {
+    "pre_delay": 0,
     "post_delay": 0,
-    "next": ["领取奖励_关闭奖励箱", "[JumpBack]通用_卡住时关闭弹窗"],
+    "next": ["领取奖励_关闭奖励箱", "领取奖励_邮箱已返回主页", "[JumpBack]通用_卡住时关闭弹窗"],
     "on_error": ["[JumpBack]通用_超时后点击固定位置"]
   },
   "领取奖励_关闭邮箱领取结果": {
-    "recognition": {"type": "OCR", "param": {"expected": ["关\\s*闭"], "roi": [201, 641, 319, 639]}},
+    "recognition": {"type": "OCR", "param": {"expected": ["^\\s*关\\s*闭\\s*$"], "roi": [201, 641, 319, 639]}},
     "action": {"type": "Click"},
     "post_delay": 1000,
-    "next": ["领取奖励_关闭奖励箱", "[JumpBack]通用_卡住时关闭弹窗"],
-    "on_error": ["[JumpBack]通用_超时后点击固定位置"]
+    "next": ["领取奖励_退出邮箱"]
   },
   "领取奖励_关闭奖励箱": {
     "recognition": {"type": "OCR", "param": {"expected": ["关\\s*闭"], "roi": [63, 1150, 260, 67]}},
     "action": {"type": "Click"},
     "post_delay": 1000,
+    "next": ["领取奖励_任务奖励分支"]
+  },
+  "领取奖励_邮箱已返回主页": {
+    "recognition": {"type": "And", "param": {"all_of": ["领取奖励_点击奖励箱", "主界面_已到达"]}},
+    "pre_delay": 0,
+    "post_delay": 0,
     "next": ["领取奖励_任务奖励分支"]
   },
   "领取奖励_任务奖励分支": {
@@ -62,17 +68,12 @@
     "recognition": {"type": "And", "param": {"all_of": ["回到主界面"]}},
     "action": {"type": "Click"},
     "post_delay": 1000,
-    "next": ["领取奖励_点击任务图标", "[JumpBack]通用_卡住时关闭弹窗"],
+    "next": ["领取奖励_从礼物箱定位任务入口", "[JumpBack]通用_卡住时关闭弹窗"],
     "on_error": ["[JumpBack]通用_超时后点击固定位置"]
   },
-  "领取奖励_点击任务图标": {
-    "recognition": {"type": "TemplateMatch", "param": {
-      "template": ["奖励/任务图标.png"],
-      "roi": [583, 763, 137, 201],
-      "green_mask": true,
-      "threshold": 0.85
-    }},
-    "action": {"type": "Click"},
+  "领取奖励_从礼物箱定位任务入口": {
+    "recognition": {"type": "And", "param": {"all_of": ["领取奖励_点击奖励箱"]}},
+    "action": {"type": "Click", "param": {"target_offset": [28, -71, -55, -57]}},
     "post_delay": 1000,
     "next": ["领取奖励_任务一键领取", "[JumpBack]通用_卡住时关闭弹窗"],
     "on_error": ["[JumpBack]通用_超时后点击固定位置"]
@@ -254,6 +255,9 @@
     "next": []
   },
   "领取奖励_完成": {
+    "pre_delay": 0,
+    "post_delay": 0,
+    "focus": {"Node.Action.Succeeded": "领取奖励流程已完成。"},
     "next": []
   }
 }

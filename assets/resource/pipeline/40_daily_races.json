@@ -104,19 +104,13 @@
   },
   "日常赛事_已按降序排列": {
     "recognition": {"type": "OCR", "param": {"expected": ["降序"], "roi": [573, 958, 120, 68]}},
-    "next": ["日常赛事_预先滑动三次"]
+    "next": ["日常赛事_比较数字并选择"]
   },
   "日常赛事_切换为降序": {
     "recognition": {"type": "OCR", "param": {"expected": ["升序"], "roi": [573, 958, 120, 68]}},
     "action": {"type": "Click"},
     "next": ["日常赛事_已按降序排列", "[JumpBack]通用_卡住时关闭弹窗"],
     "on_error": ["[JumpBack]通用_超时后点击固定位置"]
-  },
-  "日常赛事_预先滑动三次": {
-    "action": {"type": "Swipe", "param": {"begin": [344, 690], "end": [336, 1243], "duration": 1000}},
-    "repeat": 3,
-    "post_delay": 1000,
-    "next": ["日常赛事_比较数字并选择"]
   },
   "日常赛事_比较数字并选择": {
     "action": {

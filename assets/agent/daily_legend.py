@@ -170,8 +170,7 @@ class DailyLegendSelectCard(CustomAction):
             if not 0 <= avatar_threshold <= direct_click_threshold <= 1:
                 LOG.error("Invalid avatar thresholds: %s / %s", avatar_threshold, direct_click_threshold)
                 return False
-            # Initial reset and its 1-second wait finish in the pipeline
-            # before entering this callback. Only searching uses this deadline.
+            initial_check = True
             page = 0
             swipe_node = params["swipe_node"]
             swipe_data = context.get_node_data(swipe_node)
@@ -238,6 +237,16 @@ class DailyLegendSelectCard(CustomAction):
 
                 if not running():
                     break
+                if initial_check:
+                    LOG.info("Initial legend card check missed; resetting list")
+                    result = context.run_task("日常传奇赛事_复位列表")
+                    if not result or not result.status.succeeded or context.tasker.stopping:
+                        LOG.warning("Legend list reset failed or stopped")
+                        return False
+                    initial_check = False
+                    deadline = time.monotonic() + params["timeout_ms"] / 1000
+                    continue
+
                 # Leave the screen still when the remaining time cannot fit
                 # the full gesture, including its hold before releasing.
                 remaining = deadline - time.monotonic()

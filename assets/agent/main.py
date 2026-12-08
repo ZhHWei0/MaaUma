@@ -57,6 +57,8 @@ class ClubSelectRequestFlag(CustomAction):
         try:
             params = json.loads(argv.custom_action_param)
             deadline = time.monotonic() + params["timeout_ms"] / 1000
+            previous_center = None
+            initial_check = True
             while active(context, deadline):
                 job = context.tasker.controller.post_screencap().wait()
                 if not job.succeeded or not active(context, deadline):
@@ -65,17 +67,39 @@ class ClubSelectRequestFlag(CustomAction):
                 if not active(context, deadline):
                     break
                 if match and match.hit:
-                    result = context.run_action(params["click_node"], box=tuple(match.box))
-                    return bool(result and result.success)
+                    x, y, w, h = match.box
+                    center = (x + w // 2, y + h // 2)
+                    # The first check can click immediately; after a swipe,
+                    # wait for the target position to settle across two frames.
+                    if initial_check or (
+                        previous_center and max(abs(a - b) for a, b in zip(center, previous_center)) <= 4
+                    ):
+                        log.info("Club flag position confirmed at %s", center)
+                        result = context.run_action(params["click_node"], box=(*center, 1, 1))
+                        return bool(result and result.success)
+                    previous_center = center
+                    time.sleep(min(0.15, max(0.0, deadline - time.monotonic())))
+                    continue
 
-                # Do not start a swipe if the remaining time cannot fit the gesture.
-                if deadline - time.monotonic() < 0.25:
+                if initial_check:
+                    log.info("Initial club flag check missed; resetting list")
+                    result = context.run_task("社团_复位锦旗列表")
+                    if not result or not result.status.succeeded or context.tasker.stopping:
+                        log.warning("Club flag list reset failed or stopped")
+                        return False
+                    initial_check = False
+                    deadline = time.monotonic() + params["timeout_ms"] / 1000
+                    continue
+
+                if previous_center:                    # One missed reading during the second check is not a reason to scroll past the row.
+                    previous_center = None
+                    continue
+                if deadline - time.monotonic() < 0.65:
                     break
                 result = context.run_action(params["swipe_node"])
                 if not result or not result.success:
                     log.warning("Club flag list swipe failed")
                     return False
-                time.sleep(min(0.2, max(0.0, deadline - time.monotonic())))
 
             log.warning("Requested club flag not found before stop or %s ms timeout", params["timeout_ms"])
             return False
@@ -111,8 +135,7 @@ class DailyRaceSelectStableNumber(CustomAction):
                     return bool(result and result.success)
 
                 previous = number
-                # This JSON helper performs ONE 1000 ms swipe, then waits
-                # 1000 ms. All three initial swipes happen before this action.
+                # Compare fresh readings across one swipe and its settle delay.
                 result = context.run_action(params["swipe_node"])
                 if not result or not result.success:
                     LOG.error("Comparison swipe failed")
