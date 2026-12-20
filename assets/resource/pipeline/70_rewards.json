@@ -147,83 +147,104 @@
     "rate_limit": 250,
     "next": ["领取奖励_完成"]
   },
-  "领取奖励_转盘德比返回主页": {
+  "轮盘_定位入口": {
+    "next": ["轮盘_选项", "轮盘_进入轮盘", "轮盘_选择剧情活动", "轮盘_进入剧情活动", "轮盘_打开活动列表", "轮盘_打开任务"],
+    "timeout": 3500,
+    "on_error": ["轮盘_返回主页"]
+  },
+  "轮盘_返回主页": {
     "recognition": {"type": "And", "param": {"all_of": ["回到主界面"]}},
     "action": {"type": "Click"},
     "post_delay": 1000,
-    "next": ["领取奖励_转盘德比选择剧情活动", "领取奖励_点击剧情活动图标", "[JumpBack]通用_卡住时关闭弹窗"],
-    "timeout": 5000,
-    "rate_limit": 250,
-    "on_error": ["领取奖励_完成"]
+    "next": ["轮盘_打开任务"],
+    "timeout": 10000
   },
-  "领取奖励_点击剧情活动图标": {
-    "recognition": {"type": "TemplateMatch", "param": {"template": ["奖励/剧情活动图标.png"], "roi": [521, 983, 199, 198], "green_mask": true, "threshold": 0.85}},
-    "action": {"type": "Click"},
+  "轮盘_打开任务": {
+    "recognition": {"type": "And", "param": {"all_of": ["领取奖励_点击奖励箱"]}},
+    "action": {"type": "Click", "param": {"target_offset": [28, -71, -55, -57]}},
     "post_delay": 1000,
-    "next": ["领取奖励_点击转盘德比", "领取奖励_转盘德比选择剧情活动", "[JumpBack]通用_卡住时关闭弹窗"],
-    "on_error": ["[JumpBack]通用_超时后点击固定位置"]
+    "next": ["轮盘_打开活动列表"],
+    "timeout": 10000
   },
-  "领取奖励_转盘德比选择剧情活动": {
-    "recognition": {"type": "And", "param": {"all_of": [
-      {"recognition": {"type": "OCR", "param": {"expected": ["活动\\s*限定\\s*任务"], "roi": [145, 245, 430, 125]}}},
-      "领取奖励_点击剧情活动任务"
-    ], "box_index": 1}},
-    "action": {"type": "Click"},
+  "轮盘_打开活动列表": {
+    "recognition": {"type": "OCR", "param": {"expected": ["^\\s*任\\s*务\\s*$"], "roi": [0, 0, 175, 58]}},
+    "action": {"type": "Click", "param": {"target": [647, 1067, 1, 1]}},
     "post_delay": 1000,
-    "max_hit": 3,
-    "next": ["领取奖励_点击转盘德比", "领取奖励_点击剧情活动图标", "领取奖励_转盘德比选择剧情活动", "[JumpBack]通用_卡住时关闭弹窗"],
-    "on_error": ["[JumpBack]通用_超时后点击固定位置"]
+    "next": ["轮盘_选择剧情活动", "轮盘_进入剧情活动"],
+    "timeout": 10000
   },
-  "领取奖励_点击转盘德比": {
+  "轮盘_选择剧情活动": {
+    "recognition": {"type": "OCR", "param": {"expected": ["剧\\s*情\\s*活\\s*动"], "roi": [145, 365, 420, 480]}},
+    "action": {"type": "Click"},
+    "post_delay": 1200,
+    "next": ["轮盘_进入剧情活动", "轮盘_进入轮盘"],
+    "timeout": 12000
+  },
+  "轮盘_进入剧情活动": {
+    "recognition": {"type": "OCR", "param": {"expected": ["活\\s*动\\s*任\\s*务"], "roi": [0, 0, 180, 58]}},
+    "action": {"type": "Click", "param": {"target": [647, 1067, 1, 1]}},
+    "post_delay": 1000,
+    "next": ["轮盘_进入轮盘"],
+    "timeout": 15000
+  },
+  "轮盘_进入轮盘": {
     "recognition": {"type": "OCR", "param": {"expected": ["轮\\s*盘\\s*德\\s*比"], "roi": [10, 813, 697, 144]}},
     "action": {"type": "Click"},
     "post_delay": 1000,
-    "next": ["领取奖励_转盘德比选项", "[JumpBack]通用_卡住时关闭弹窗"],
-    "on_error": ["[JumpBack]通用_超时后点击固定位置"]
+    "next": ["轮盘_选项"],
+    "timeout": 15000
   },
-  "领取奖励_转盘德比选项": {
-    "recognition": {"type": "OCR", "param": {"expected": ["选\\s*项"], "roi": [544, 73, 176, 142]}},
+  "轮盘_页面": {
+    "recognition": {"type": "OCR", "param": {"expected": ["轮\\s*盘\\s*德\\s*比"], "roi": [0, 0, 176, 58]}}
+  },
+  "轮盘_选项": {
+    "recognition": {"type": "And", "param": {"all_of": ["轮盘_页面",
+      {"recognition": {"type": "OCR", "param": {"expected": ["选\\s*项"], "roi": [544, 73, 176, 142]}}}
+    ], "box_index": 1}},
     "action": {"type": "Click"},
-    "next": ["领取奖励_转盘德比已开启", "领取奖励_转盘德比切换开启", "[JumpBack]通用_卡住时关闭弹窗"],
-    "on_error": ["[JumpBack]通用_超时后点击固定位置"]
+    "post_delay": 700,
+    "next": ["轮盘_已开启", "轮盘_切换开启"],
+    "timeout": 10000
   },
-  "领取奖励_转盘德比已开启": {
+  "轮盘_已开启": {
     "recognition": {"type": "OCR", "param": {"expected": ["^\\s*开\\s*$"], "roi": [503, 161, 157, 79]}},
     "pre_delay": 0,
     "post_delay": 1000,
-    "next": ["领取奖励_转盘德比点击设置位置"]
+    "next": ["轮盘_点击设置位置"]
   },
-  "领取奖励_转盘德比切换开启": {
+  "轮盘_切换开启": {
     "recognition": {"type": "OCR", "param": {"expected": ["^\\s*关\\s*$"], "roi": [503, 161, 157, 79]}},
     "action": {"type": "Click"},
-    "post_delay": 1000,
-    "next": ["领取奖励_转盘德比点击设置位置"]
+    "post_delay": 500,
+    "next": ["轮盘_已开启"],
+    "timeout": 5000
   },
-  "领取奖励_转盘德比点击设置位置": {
+  "轮盘_点击设置位置": {
     "action": {"type": "Click", "param": {"target": [218, 540, 1, 1]}},
     "pre_delay": 0,
-    "next": ["领取奖励_转盘德比保存选项", "[JumpBack]通用_卡住时关闭弹窗"],
-    "on_error": ["[JumpBack]通用_超时后点击固定位置"]
+    "next": ["轮盘_保存选项"],
+    "timeout": 10000
   },
-  "领取奖励_转盘德比保存选项": {
+  "轮盘_保存选项": {
     "recognition": {"type": "OCR", "param": {"expected": ["保\\s*存"], "roi": [377, 1146, 283, 77]}},
     "action": {"type": "Click"},
-    "next": ["领取奖励_转盘德比关闭提示", "[JumpBack]通用_卡住时关闭弹窗"],
-    "on_error": ["[JumpBack]通用_超时后点击固定位置"]
+    "next": ["轮盘_关闭提示"],
+    "timeout": 10000
   },
-  "领取奖励_转盘德比关闭提示": {
+  "轮盘_关闭提示": {
     "recognition": {"type": "OCR", "param": {"expected": ["关\\s*闭"], "roi": [216, 797, 288, 73]}},
     "action": {"type": "Click"},
     "post_delay": 1000,
-    "next": ["领取奖励_转动转盘德比"]
+    "next": ["轮盘_自动转动"]
   },
-  "领取奖励_转动转盘德比": {
+  "轮盘_自动转动": {
     "action": {"type": "Custom", "param": {
       "custom_action": "RewardDerbySpin",
       "custom_action_param": {
-        "balance_node": "领取奖励_转盘币数量",
-        "spin_node": "领取奖励_转盘德比点击提示",
-        "close_node": "领取奖励_转盘德比关闭转动结果",
+        "page_node": "轮盘_页面",
+        "balance_node": "轮盘_余额",
+        "spin_node": "轮盘_点击提示",
+        "close_node": "通用_卡住时关闭弹窗",
         "insufficient_node": "领取奖励_轮盘币不足",
         "cost": 10,
         "interval_ms": 500,
@@ -232,23 +253,16 @@
     }},
     "next": ["领取奖励_完成"]
   },
-  "领取奖励_转盘币数量": {
-    "recognition": {"type": "OCR", "param": {"expected": ["^\\s*[0-9０-９][0-9０-９,，\\s]*$"], "roi": [530, 7, 146, 40]}},
+  "轮盘_余额": {
+    "recognition": {"type": "OCR", "param": {"expected": ["^\\s*[0-9０-９][0-9０-９,，\\s]*$"], "roi": [553, 9, 120, 39]}},
     "next": []
   },
   "领取奖励_轮盘币不足": {
     "recognition": {"type": "OCR", "param": {"expected": ["轮\\s*盘\\s*币\\s*不\\s*足"], "roi": [275, 615, 170, 58]}},
     "next": []
   },
-  "领取奖励_转盘德比点击提示": {
-    "recognition": {"type": "OCR", "param": {"expected": ["^\\s*点\\s*击\\s*[!！]?\\s*$"], "roi": [265, 374, 180, 176]}},
-    "action": {"type": "Click"},
-    "pre_delay": 0,
-    "post_delay": 0,
-    "next": []
-  },
-  "领取奖励_转盘德比关闭转动结果": {
-    "recognition": {"type": "OCR", "param": {"expected": ["^\\s*关\\s*闭\\s*$"], "roi": [215, 798, 288, 80]}},
+  "轮盘_点击提示": {
+    "recognition": {"type": "OCR", "param": {"expected": ["^\\s*点\\s*击\\s*[!！]?\\s*$"], "roi": [286, 419, 149, 75]}},
     "action": {"type": "Click"},
     "pre_delay": 0,
     "post_delay": 0,

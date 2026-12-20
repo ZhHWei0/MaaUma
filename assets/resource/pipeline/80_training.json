@@ -11,7 +11,326 @@
   },
   "自动养成_剧本配置": {
     "attach": {"scenario": ""},
-    "focus": {"Node.Action.Succeeded": "自动养成尚未接入，本次只读取养成设置。"},
+    "next": ["自动养成_返回主页"],
+    "timeout": 120000,
+    "on_error": ["[JumpBack]通用_超时后点击固定位置"]
+  },
+  "自动养成_返回主页": {
+    "recognition": {"type": "And", "param": {"all_of": ["回到主界面"]}},
+    "action": {"type": "Click"},
+    "post_delay": 1000,
+    "next": ["自动养成_点击养成入口"],
+    "on_error": ["[JumpBack]通用_超时后点击固定位置"]
+  },
+  "自动养成_点击养成入口": {
+    "recognition": {"type": "And", "param": {"all_of": ["领取奖励_点击奖励箱"]}},
+    "action": {"type": "Click", "param": {"target_offset": [0, 150, 0, 0]}},
+    "post_delay": 1000,
+    "next": ["自动养成_识别所选剧本", "自动养成_翻到下一剧本"]
+  },
+  "自动养成_识别所选剧本": {
+    "recognition": {"type": "OCR", "param": {"expected": ["U\\s*R\\s*A\\s*总\\s*决\\s*赛"], "roi": [0, 851, 720, 152]}},
+    "action": {"type": "DoNothing"},
+    "next": ["自动养成_确认剧本并继续"],
+    "timeout": 5000
+  },
+  "自动养成_翻到下一剧本": {
+    "action": {"type": "Click", "param": {"target": [690, 585, 1, 1]}},
+    "post_delay": 1000,
+    "max_hit": 12,
+    "next": ["自动养成_识别所选剧本", "自动养成_翻到下一剧本"],
+    "timeout": 3000
+  },
+  "自动养成_确认剧本并继续": {
+    "recognition": {"type": "And", "param": {"all_of": [
+      "自动养成_识别所选剧本",
+      {"recognition": {"type": "OCR", "param": {"expected": ["继\\s*续"], "roi": [216, 1040, 285, 76]}}}
+    ], "box_index": 1}},
+    "action": {"type": "Click"},
+    "post_delay": 1000,
+    "next": ["自动养成_准备马娘筛选"]
+  },
+  "自动养成_准备马娘筛选": {
+    "action": {"type": "Custom", "param": {"custom_action": "TrainingConfigureSelection"}},
+    "next": ["自动养成_检查当前马娘"]
+  },
+  "自动养成_检查当前马娘": {
+    "action": {"type": "Custom", "param": {"custom_action": "TrainingFindAvatar", "custom_action_param": {
+      "avatar_node": "自动养成_识别马娘头像",
+      "click_node": "自动养成_点击马娘头像",
+      "visible_only": true,
+      "timeout_ms": 5000
+    }}},
+    "next": ["自动养成_选人后继续"],
+    "timeout": 2500,
+    "on_error": ["自动养成_打开排序筛选"]
+  },
+  "自动养成_打开排序筛选": {
+    "action": {"type": "Click", "param": {"target": [495, 991, 1, 1]}},
+    "next": ["自动养成_打开筛选"]
+  },
+  "自动养成_打开筛选": {
+    "recognition": {"type": "And", "param": {"all_of": ["日常赛事_打开筛选"]}},
+    "action": {"type": "Click"},
+    "next": ["自动养成_重置筛选项"]
+  },
+  "自动养成_重置筛选项": {
+    "recognition": {"type": "And", "param": {"all_of": ["日常赛事_重置筛选项"]}},
+    "action": {"type": "Click"},
+    "next": ["自动养成_选择距离适性"]
+  },
+  "自动养成_选择距离适性": {
+    "recognition": {"type": "OCR", "param": {"roi": [29, 548, 640, 197], "expected": ["(?!)"]}},
+    "action": {"type": "Click"},
+    "next": ["自动养成_选择跑法适性"]
+  },
+  "自动养成_选择跑法适性": {
+    "recognition": {"type": "OCR", "param": {"roi": [21, 761, 660, 215], "expected": ["(?!)"]}},
+    "action": {"type": "Click"},
+    "next": ["自动养成_确认筛选"]
+  },
+  "自动养成_确认筛选": {
+    "recognition": {"type": "And", "param": {"all_of": ["日常赛事_确认筛选"]}},
+    "action": {"type": "Click"},
+    "post_delay": 1000,
+    "next": ["自动养成_查找马娘头像"]
+  },
+  "自动养成_查找马娘头像": {
+    "action": {"type": "Custom", "param": {"custom_action": "TrainingFindAvatar", "custom_action_param": {
+      "avatar_node": "自动养成_识别马娘头像",
+      "click_node": "自动养成_点击马娘头像",
+      "swipe_node": "自动养成_向下滑动马娘列表",
+      "timeout_ms": 30000
+    }}},
+    "next": ["自动养成_选人后继续"],
+    "timeout": 6000
+  },
+  "自动养成_识别马娘头像": {
+    "recognition": {"type": "TemplateMatch", "param": {
+      "template": ["自动养成/头像/特别周[特别追梦者].png"],
+      "roi": [0, 638, 720, 330],
+      "green_mask": true,
+      "threshold": 0.32,
+      "order_by": "Score"
+    }}
+  },
+  "自动养成_点击马娘头像": {
+    "action": {"type": "Click"},
+    "pre_delay": 0,
+    "post_delay": 800
+  },
+  "自动养成_向下滑动马娘列表": {
+    "action": {"type": "Swipe", "param": {"begin": [365, 838], "end": [365, 558], "duration": 200, "end_hold": 400}},
+    "pre_delay": 0,
+    "post_delay": 500
+  },
+  "自动养成_校验已选马娘名字": {
+    "recognition": {"type": "OCR", "param": {"roi": [0, 0, 720, 1040], "expected": ["(?!)"]}}
+  },
+  "自动养成_选人后继续": {
+    "recognition": {"type": "And", "param": {"all_of": [
+      "自动养成_校验已选马娘名字",
+      {"recognition": {"type": "OCR", "param": {"expected": ["继\\s*续"], "roi": [216, 1040, 285, 76]}}}
+    ], "box_index": 1}},
+    "action": {"type": "Click"},
+    "post_delay": 1000,
+    "next": ["自动养成_自动选择继承"]
+  },
+  "自动养成_自动选择继承": {
+    "recognition": {"type": "OCR", "param": {"expected": ["自\\s*动\\s*选\\s*择"], "roi": [365, 934, 299, 80]}},
+    "action": {"type": "Click"},
+    "post_delay": 800,
+    "next": ["自动养成_识别借用"],
+    "timeout": 10000
+  },
+  "自动养成_识别借用": {
+    "recognition": {"type": "OCR", "param": {"expected": ["借\\s*用"], "roi": [257, 664, 196, 81]}},
+    "next": ["自动养成_已勾选", "自动养成_勾选借用"],
+    "timeout": 5000
+  },
+  "自动养成_已勾选": {
+    "recognition": {"type": "TemplateMatch", "param": {
+      "template": ["自动养成/勾选.png"], "roi": [257, 664, 196, 81],
+      "method": 5, "green_mask": true, "threshold": 0.88
+    }},
+    "next": ["自动养成_确认自动选择"]
+  },
+  "自动养成_未勾选": {
+    "recognition": {"type": "TemplateMatch", "param": {
+      "template": ["自动养成/未勾选.png"], "roi": [257, 664, 196, 81],
+      "method": 5, "green_mask": true, "threshold": 0.88
+    }},
+    "next": ["自动养成_确认自动选择"]
+  },
+  "自动养成_勾选借用": {
+    "recognition": {"type": "And", "param": {"all_of": ["自动养成_未勾选"]}},
+    "action": {"type": "Click"},
+    "post_delay": 500,
+    "next": ["自动养成_已勾选"],
+    "timeout": 5000
+  },
+  "自动养成_取消借用": {
+    "recognition": {"type": "And", "param": {"all_of": ["自动养成_已勾选"]}},
+    "action": {"type": "Click"},
+    "post_delay": 500,
+    "next": ["自动养成_未勾选"],
+    "timeout": 5000
+  },
+  "自动养成_确认自动选择": {
+    "recognition": {"type": "OCR", "param": {"expected": ["确\\s*定"], "roi": [374, 797, 288, 78]}},
+    "action": {"type": "Click"},
+    "post_delay": 1000,
+    "next": ["自动养成_继承后继续"]
+  },
+  "自动养成_继承后继续": {
+    "recognition": {"type": "OCR", "param": {"expected": ["继\\s*续"], "roi": [211, 1042, 290, 76]}},
+    "action": {"type": "Click"},
+    "post_delay": 1000,
+    "next": ["自动养成_查找卡组"]
+  },
+  "自动养成_查找卡组": {
+    "attach": {"deck": ""},
+    "action": {"type": "Custom", "param": {"custom_action": "TrainingFindDeck", "custom_action_param": {"timeout_ms": 20000}}},
+    "next": ["自动养成_自动编成"],
+    "timeout": 10000
+  },
+  "自动养成_卡组名称": {
+    "recognition": {"type": "OCR", "param": {"roi": [24, 197, 471, 49]}}
+  },
+  "自动养成_上一卡组": {
+    "action": {"type": "Click", "param": {"target": [30, 572, 1, 1]}},
+    "pre_delay": 0,
+    "post_delay": 700
+  },
+  "自动养成_自动编成": {
+    "recognition": {"type": "OCR", "param": {"expected": ["自\\s*动\\s*编\\s*成"], "roi": [374, 900, 288, 50]}},
+    "action": {"type": "Click"},
+    "next": ["自动养成_确认自动编成"],
+    "timeout": 10000
+  },
+  "自动养成_确认自动编成": {
+    "recognition": {"type": "OCR", "param": {"expected": ["确\\s*定"], "roi": [374, 795, 282, 75]}},
+    "action": {"type": "Click"},
+    "post_delay": 1000,
+    "next": ["自动养成_开始养成"],
+    "timeout": 10000
+  },
+  "自动养成_开始养成": {
+    "recognition": {"type": "OCR", "param": {"expected": ["开\\s*始\\s*养\\s*成"], "roi": [304, 1037, 184, 78]}},
+    "action": {"type": "Click"},
+    "post_delay": 1000,
+    "next": ["自动养成_自主训练养成"]
+  },
+  "自动养成_自主训练养成": {
+    "recognition": {"type": "OCR", "param": {"expected": ["自\\s*主\\s*训\\s*练\\s*养\\s*成"], "roi": [399, 179, 241, 67]}},
+    "action": {"type": "Click"},
+    "next": ["自动养成_选择训练方针"]
+  },
+  "自动养成_选择训练方针": {
+    "recognition": {"type": "OCR", "param": {"expected": ["平\\s*衡"], "roi": [20, 246, 686, 683]}},
+    "action": {"type": "Click"},
+    "next": ["自动养成_检查活动加速"]
+  },
+  "自动养成_编辑参赛计划": {
+    "recognition": {"type": "OCR", "param": {"expected": ["编\\s*辑"], "roi": [20, 246, 686, 683]}},
+    "action": {"type": "Click"},
+    "next": ["自动养成_我的参赛计划"]
+  },
+  "自动养成_我的参赛计划": {
+    "recognition": {"type": "OCR", "param": {"expected": ["我\\s*的\\s*参\\s*赛\\s*计\\s*划"], "roi": [467, 1050, 253, 67]}},
+    "action": {"type": "Click"},
+    "post_delay": 700,
+    "next": ["自动养成_查找参赛计划"]
+  },
+  "自动养成_参赛计划名称": {
+    "recognition": {"type": "OCR", "param": {"roi": [33, 401, 340, 740]}}
+  },
+  "自动养成_启用参赛计划": {
+    "recognition": {"type": "OCR", "param": {"expected": ["^启\\s*用$"]}},
+    "action": {"type": "Click"}
+  },
+  "自动养成_滑动参赛计划": {
+    "action": {"type": "Swipe", "param": {"begin": [314, 981], "end": [314, 399], "duration": 200, "end_hold": 400}},
+    "post_delay": 500
+  },
+  "自动养成_查找参赛计划": {
+    "action": {"type": "Custom", "param": {"custom_action": "TrainingEnablePlan", "custom_action_param": {"timeout_ms": 10000}}},
+    "post_delay": 700,
+    "next": ["自动养成_确认启用计划", "自动养成_关闭启用提示"]
+  },
+  "自动养成_确认启用计划": {
+    "recognition": {"type": "OCR", "param": {"expected": ["^\\s*启\\s*用\\s*$"], "roi": [45, 787, 638, 189]}},
+    "action": {"type": "Click"},
+    "post_delay": 700,
+    "next": ["自动养成_关闭启用提示"]
+  },
+  "自动养成_关闭启用提示": {
+    "recognition": {"type": "OCR", "param": {"expected": ["^\\s*关\\s*闭\\s*$"], "roi": [45, 787, 638, 189]}},
+    "action": {"type": "Click"},
+    "post_delay": 700,
+    "next": ["自动养成_关闭我的参赛计划"]
+  },
+  "自动养成_关闭我的参赛计划": {
+    "recognition": {"type": "OCR", "param": {"expected": ["^\\s*关\\s*闭\\s*$"], "roi": [215, 1142, 289, 72]}},
+    "action": {"type": "Click"},
+    "post_delay": 700,
+    "next": ["自动养成_关闭参赛计划编辑", "自动养成_已返回最终确认"]
+  },
+  "自动养成_已返回最终确认": {
+    "recognition": {"type": "And", "param": {"all_of": ["自动养成_自主训练养成开始"]}},
+    "action": {"type": "DoNothing"},
+    "next": ["自动养成_检查活动加速"]
+  },
+  "自动养成_关闭参赛计划编辑": {
+    "recognition": {"type": "And", "param": {"all_of": ["自动养成_关闭我的参赛计划"]}},
+    "action": {"type": "Click"},
+    "post_delay": 700,
+    "next": ["自动养成_检查活动加速"]
+  },
+  "自动养成_检查活动加速": {
+    "next": ["自动养成_识别活动加速"],
+    "timeout": 2000,
+    "on_error": ["自动养成_跳过活动加速"]
+  },
+  "自动养成_跳过活动加速": {
+    "next": ["自动养成_自主训练养成开始"]
+  },
+  "自动养成_识别活动加速": {
+    "recognition": {"type": "OCR", "param": {"expected": ["活\\s*动\\s*加\\s*速"], "roi": [40, 926, 187, 72]}},
+    "next": ["自动养成_加速未勾选", "自动养成_取消加速"],
+    "timeout": 5000
+  },
+  "自动养成_加速已勾选": {
+    "recognition": {"type": "TemplateMatch", "param": {
+      "template": ["自动养成/勾选.png"], "roi": [40, 926, 187, 72],
+      "method": 5, "green_mask": true, "threshold": 0.88
+    }},
+    "next": ["自动养成_自主训练养成开始"]
+  },
+  "自动养成_加速未勾选": {
+    "recognition": {"type": "TemplateMatch", "param": {
+      "template": ["自动养成/未勾选.png"], "roi": [40, 926, 187, 72],
+      "method": 5, "green_mask": true, "threshold": 0.88
+    }},
+    "next": ["自动养成_自主训练养成开始"]
+  },
+  "自动养成_勾选加速": {
+    "recognition": {"type": "And", "param": {"all_of": ["自动养成_加速未勾选"]}},
+    "action": {"type": "Click"},
+    "post_delay": 500,
+    "next": ["自动养成_加速已勾选"],
+    "timeout": 5000
+  },
+  "自动养成_取消加速": {
+    "recognition": {"type": "And", "param": {"all_of": ["自动养成_加速已勾选"]}},
+    "action": {"type": "Click"},
+    "post_delay": 500,
+    "next": ["自动养成_加速未勾选"],
+    "timeout": 5000
+  },
+  "自动养成_自主训练养成开始": {
+    "recognition": {"type": "OCR", "param": {"expected": ["自\\s*主\\s*训\\s*练\\s*养\\s*成\\s*开\\s*始"], "roi": [373, 1138, 288, 89]}},
+    "action": {"type": "Click"},
     "next": ["自动养成_领取分支"]
   },
   "自动养成_领取分支": {

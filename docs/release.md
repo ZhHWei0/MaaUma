@@ -14,7 +14,7 @@ python -X utf8 scripts/build-release.py --version v0.3.0
 
 以 v0.3.0 为例，脚本在 `dist/` 生成三个文件：
 
-- `MaaUma-v0.3.0-portable.zip`：Windows x64 便携包，包含运行时、[快速开始](quick-start.md) 和 [第三方声明](third-party.md)。
+- `MaaUma-v0.3.0-portable.zip`：Windows x64 便携包，包含运行时、[快速开始](quick-start.md) 和 [第三方声明](third-party.md)。打包时将 [默认布局](../assets/mfa_layout.json) 放入便携包的 `resource/mfa_layout.json`，资源更新包不包含该文件，以保留用户调整过的布局。
 - `MaaUma-v0.3.0-portable.zip.sha256`：供用户校验便携包。
 - `MaaUma-v0.3.0-resource-win-x64.zip`：MFA 资源更新包，包含根目录的 `interface.json`、`resource/`（含 OCR）和 `agent/`，复用便携版已有的运行时。GitHub 为附件提供 SHA256；不上传带 `win-x64` 的额外校验附件，避免与更新包同优先级。
 
@@ -34,6 +34,8 @@ python -X utf8 scripts/build-release.py --version v0.3.0
 4. 工作流会构建 ZIP 并创建 **Draft Release**。核对版本、压缩包和说明后，在 Releases 中点击 **Publish release**。用户首次安装时下载 `portable.zip`；已接入更新的便携版可直接在 MFA 更新资源。
 
 MFA v2.15.2 使用 `interface.json` 的 `github` 字段检查 GitHub Releases。打包脚本仅在高于 v0.2.0 的便携版中写入该地址，源码调试配置不启用它。MFA 优先选取符合 `win-x64` 的附件。发布时仅给资源 ZIP 使用这个后缀，并保留便携包及其校验文件的 `portable` 命名。更新包不含用户 `config/`。若更换前端或包内运行时，请在 Release 说明中提醒用户下载新版便携包，不能仅靠资源更新安装新运行时。
+
+独立前端的「设置 → 资源更新」也使用同一个正式版 `resource-win-x64.zip` 和 GitHub 提供的 SHA-256，不需要另发资源包。独立版在安装后会验证资源能否由内置运行时加载；若新资源依赖新版前端或运行时，请同时提供完整独立版 ZIP，并在发行说明中注明。
 
 ## 日常开发
 

@@ -316,9 +316,7 @@
   "日常传奇赛事_确认已回主页": {
     "recognition": {"type": "And", "param": {"all_of": [
       "主界面_已到达",
-      {"recognition": {"type": "TemplateMatch", "param": {
-        "template": ["商店/商店图标.png"], "roi": [191, 1045, 110, 106], "green_mask": true, "threshold": 0.85
-      }}}
+      {"recognition": {"type": "OCR", "param": {"expected": ["养\\s*[一—-]?\\s*成"], "roi": [455, 1058, 245, 76]}}}
     ]}},
     "post_delay": 1000,
     "next": ["[JumpBack]通用_检测限时售卖弹窗", "日常传奇赛事_主页最终确认", "日常传奇赛事_结果继续", "[JumpBack]通用_卡住时关闭弹窗"],

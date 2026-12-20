@@ -80,12 +80,8 @@ def write_zip(source, target, folder_name="", *, roots=None):
                 archive.mkdir(name)
 
 
-def assemble(package, dependencies, interface, version):
-    unpack(dependencies["mfa-win.zip"], package)
-    # MaaFramework's plugin loader checks this directory even when no plugins are used.
-    (package / "runtimes" / "win-x64" / "native" / "plugins").mkdir(exist_ok=True)
+def assemble_runtime_resources(package, dependencies, *, extra_import_paths=()):
     for pattern, destination in (
-        ("dotnet-runtime.zip", package / "dotnet"),
         ("python-*-embed-amd64.zip", package / "python"),
         ("*.whl", package / "python" / "packages"),
     ):
@@ -96,7 +92,7 @@ def assemble(package, dependencies, interface, version):
             unpack(path, destination)
     # ._pth gives embedded Python an isolated, relative import path (no installed Python or pip).
     (package / "python" / "python312._pth").write_text(
-        "python312.zip\n.\npackages\n../agent\n", encoding="ascii"
+        "\n".join(("python312.zip", ".", "packages", "../agent", *extra_import_paths, "")), encoding="ascii"
     )
     shutil.copytree(
         ASSETS / "resource", package / "resource", dirs_exist_ok=True,
@@ -108,6 +104,14 @@ def assemble(package, dependencies, interface, version):
         ASSETS / "agent", package / "agent",
         ignore=shutil.ignore_patterns(".venv", "__pycache__", "*.pyc"),
     )
+
+
+def assemble(package, dependencies, interface, version):
+    unpack(dependencies["mfa-win.zip"], package)
+    # MaaFramework's plugin loader checks this directory even when no plugins are used.
+    (package / "runtimes" / "win-x64" / "native" / "plugins").mkdir(exist_ok=True)
+    unpack(dependencies["dotnet-runtime.zip"], package / "dotnet")
+    assemble_runtime_resources(package, dependencies)
     interface["version"] = version.removeprefix("v")
     release_version = tuple(map(int, interface["version"].split("-", 1)[0].split(".")))
     if release_version > (0, 2, 0):
@@ -181,8 +185,10 @@ def main():
         archive = work / (label + ".zip")
         update = work / update_name
         print("Writing portable and resource update ZIPs...", flush=True)
-        write_zip(package, archive, label)
         write_zip(package, update, roots=UPDATE_ROOTS)
+        # MFA reapplies changed layouts, so only ship the default with fresh installs.
+        shutil.copy2(ASSETS / "mfa_layout.json", package / "resource" / "mfa_layout.json")
+        write_zip(package, archive, label)
         # Verify an actual fresh extraction at a different, non-ASCII path.
         relocated = work / "解压 检查"
         print("Verifying fresh extraction...", flush=True)

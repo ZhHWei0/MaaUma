@@ -13,8 +13,9 @@ from maa.agent.agent_server import AgentServer
 from maa.context import Context
 from maa.custom_action import CustomAction
 
-# Import registers the legendary race action on the same AgentServer.
+# Register the specialized actions on the same AgentServer.
 import daily_legend
+import training
 
 
 LOG = logging.getLogger("maauma.daily_race")
@@ -151,105 +152,104 @@ class DailyRaceSelectStableNumber(CustomAction):
 @AgentServer.custom_action("RewardDerbySpin")
 class RewardDerbySpin(CustomAction):
     def run(self, context: Context, argv: CustomAction.RunArg) -> bool:
+        log = logging.getLogger("maauma.reward_derby")
         try:
-            params = json.loads(argv.custom_action_param)
-            interval = params["interval_ms"] / 1000
-            stage_timeout = params["stage_timeout_ms"] / 1000
-            deadline = time.monotonic() + stage_timeout
-            spin_node = params["spin_node"]
-            close_node = params["close_node"]
-            insufficient_node = params["insufficient_node"]
-            spin_point = None
-            probe_attempts = 0
-            after_result = False
-            stopping_for_balance = False
-            log = logging.getLogger("maauma.reward_derby")
+            p = json.loads(argv.custom_action_param)
+            interval = p["interval_ms"] / 1000
+            timeout = p["stage_timeout_ms"] / 1000
+            deadline = time.monotonic() + timeout
+            point = None
+            skips = 0
+            presses = 0
+            last_balance = None
+            insufficient = False
+            dismissed = False
+            low_balance = None
 
-            def running():
-                return active(context, deadline)
+            def match(key):
+                result = context.run_recognition(p[key], frame)
+                return result if result and result.hit else None
 
-            def click(node, box):
-                nonlocal tick
-                if not running():
+            def click(key, box):
+                if not active(context, deadline):
                     return False
-                tick = time.monotonic()
-                result = context.run_action(node, box=box)
+                result = context.run_action(p[key], box=box)
                 return bool(result and result.success)
 
-            while running():
-                tick = time.monotonic()
-                frame_job = context.tasker.controller.post_screencap().wait()
-                if not frame_job.succeeded or not running():
+            while active(context, deadline):
+                capture = context.tasker.controller.post_screencap().wait()
+                if not capture.succeeded or not active(context, deadline):
                     return False
-                frame = frame_job.get()
-                if not stopping_for_balance:
-                    insufficient = context.run_recognition(insufficient_node, frame)
-                    if not running():
+                frame = capture.get()
+                if not insufficient and match("insufficient_node"):
+                    dismissed = False
+                    insufficient = True
+                close = match("close_node")
+                if close:
+                    if not click("close_node", tuple(close.box)):
                         return False
-                    if insufficient and insufficient.hit:
-                        log.info("Game reported insufficient derby coins; waiting for Close")
-                        stopping_for_balance = True
-                        deadline = time.monotonic() + stage_timeout
-
-                if stopping_for_balance:
-                    close = context.run_recognition(close_node, frame)
-                    if close and close.hit:
-                        if not click(close_node, tuple(close.box)):
-                            log.warning("Could not close the insufficient derby coins popup")
-                            return False
-                        log.info("Closed the insufficient derby coins popup; finished")
-                        return True
-                    # Wait for the dialog button without clicking the wheel again.
-                    time.sleep(min(interval, 0.1))
+                    log.info("Closed derby dialog; insufficient=%s", insufficient)
+                    dismissed = True
+                    point = None
+                    low_balance = None
+                    # The shared dialog action already waits 1 second.
                     continue
 
-                close = context.run_recognition(close_node, frame) if spin_point is not None or after_result else None
-                if close and close.hit:
-                    if not click(close_node, tuple(close.box)):
-                        return False
-                    if spin_point is not None:
-                        log.info("Closed derby result; waiting for spin prompt before reading balance")
-                        deadline = time.monotonic() + stage_timeout
-                    spin_point = None
-                    probe_attempts = 0
-                    after_result = True
-                else:
-                    prompt = context.run_recognition(spin_node, frame)
-                    if prompt and prompt.hit:
-                        # Read the current balance each time the button is ready.
-                        # An earlier OCR result cannot authorize another spin.
-                        balance = read_number_from_frame(context, params["balance_node"], frame)
-                        if not running():
+                # Bingo and reward animations obscure the title. Only advance
+                # them after a spin and stop if the result never appears.
+                if not match("page_node"):
+                    if point and not insufficient:
+                        if skips >= 16 or not click("spin_node", point):
+                            log.warning("Could not advance derby animation")
                             return False
-                        coins = balance[0] if balance is not None else None
-                        if coins is not None and coins < params["cost"]:
-                            log.info("Derby balance %s is below %s; finished", coins, params["cost"])
+                        skips += 1
+                        time.sleep(interval)
+                        continue
+                    time.sleep(0.2)
+                    continue
+                if insufficient:
+                    if dismissed and not match("insufficient_node"):
+                        log.info("Insufficient coins dialog dismissed")
+                        return True
+                    time.sleep(0.2)
+                    continue
+
+                prompt = match("spin_node")
+                if prompt:
+                    value = read_number_from_frame(context, p["balance_node"], frame)
+                    coins = value[0] if value else None
+                    if coins is not None and coins < p["cost"]:
+                        if low_balance == coins:
+                            log.info("Derby finished with %s coins", coins)
                             return True
-                        if coins is None and probe_attempts >= 3:
-                            log.info("Unreadable balance and unchanged spin prompt after %d attempts; finished", probe_attempts)
+                        low_balance = coins
+                        time.sleep(interval)
+                        continue
+                    low_balance = None
+                    if coins is not None and (last_balance is None or coins < last_balance):
+                        deadline = time.monotonic() + timeout
+                        last_balance = coins
+                        presses = 0
+                    if presses >= 3:
+                        if coins is None and last_balance is None:
+                            log.info("Unreadable balance; prompt unchanged after three attempts")
                             return True
-                        if spin_point is None:
-                            x, y, width, height = prompt.box
-                            spin_point = (x + width // 2, y + height // 2, 1, 1)
-                            log.info("Derby balance=%s; clicking at %s", coins, spin_point[:2])
-                            deadline = time.monotonic() + stage_timeout
-                            after_result = False
-                        probe_attempts = probe_attempts + 1 if coins is None else 0
-                    else:
-                        # During the animation, keep pressing the same point to skip it.
-                        probe_attempts = 0
-                    if spin_point is not None and not click(spin_node, spin_point):
+                        log.warning("Derby prompt unchanged; balance=%s", coins)
                         return False
+                    x, y, w, h = prompt.box
+                    point = (x + w // 2, y + h // 2, 1, 1)
+                    skips = 0
+                    presses += 1
+                    dismissed = False
+                    log.info("Derby balance=%s, attempt=%s", coins, presses)
+                if point and not click("spin_node", point):
+                    return False
+                time.sleep(interval)
 
-                # Keep presses at least one interval apart and stay responsive to Stop.
-                next_tick = tick + interval
-                while running() and (remaining := next_tick - time.monotonic()) > 0:
-                    time.sleep(min(0.1, remaining))
-
-            log.warning("Derby stopped or no progress for %s ms", params["stage_timeout_ms"])
+            log.warning("Derby stopped or no progress for %s seconds", timeout)
             return False
         except Exception:
-            logging.getLogger("maauma.reward_derby").exception("Derby spin failed")
+            log.exception("Derby spin failed")
             return False
 
 

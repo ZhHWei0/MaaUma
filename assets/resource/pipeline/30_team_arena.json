@@ -21,8 +21,13 @@
   "团队竞技场_点击团队竞技场": {
     "recognition": {"type": "OCR", "param": {"expected": ["团队\\s*竞技场"], "roi": [80, 887, 259, 58]}},
     "action": {"type": "Click"},
-    "next": ["团队竞技场_点击团队赛事", "[JumpBack]通用_卡住时关闭弹窗"],
+    "next": ["团队竞技场_统计中结束", "团队竞技场_点击团队赛事", "[JumpBack]通用_卡住时关闭弹窗"],
     "on_error": ["[JumpBack]通用_超时后点击固定位置"]
+  },
+  "团队竞技场_统计中结束": {
+    "recognition": {"type": "OCR", "param": {"expected": ["统\\s*计\\s*中"], "roi": [217, 416, 283, 149]}},
+    "action": {"type": "DoNothing"},
+    "next": []
   },
   "团队竞技场_点击团队赛事": {
     "recognition": {"type": "OCR", "param": {"expected": ["团队\\s*赛事"], "roi": [126, 745, 471, 132]}},

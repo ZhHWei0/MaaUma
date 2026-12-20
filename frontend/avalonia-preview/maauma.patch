@@ -1,0 +1,1810 @@
+diff --git a/MFAAvalonia/Extensions/MaaFW/AgentHelper.cs b/MFAAvalonia/Extensions/MaaFW/AgentHelper.cs
+index 9d93c71..79d8000 100644
+--- a/MFAAvalonia/Extensions/MaaFW/AgentHelper.cs
++++ b/MFAAvalonia/Extensions/MaaFW/AgentHelper.cs
+@@ -383,7 +383,7 @@ public static class AgentHelper
+                             errorDetails.AppendLine($"标准错误输出：{stderr}");
+                             using (PushAgentLogContext(processor, "StdErr"))
+                                 LoggerHelper.Error(stderr);
+-                            processor.AddLog($"Agent Error: {stderr}", Avalonia.Media.Brushes.OrangeRed, changeColor: false);
++                            processor.AddLog("任务组件启动失败，详细原因请导出日志", Avalonia.Media.Brushes.OrangeRed, changeColor: false);
+                         }
+                         if (!string.IsNullOrWhiteSpace(stdout))
+                         {
+@@ -406,7 +406,7 @@ public static class AgentHelper
+                                 errorDetails.AppendLine($"标准错误输出：{stderr}");
+                                 using (PushAgentLogContext(processor, "StdErr"))
+                                     LoggerHelper.Error(stderr);
+-                                processor.AddLog($"Agent Error: {stderr}", Avalonia.Media.Brushes.OrangeRed, changeColor: false);
++                                processor.AddLog("任务组件启动失败，详细原因请导出日志", Avalonia.Media.Brushes.OrangeRed, changeColor: false);
+                                 if (!string.IsNullOrWhiteSpace(stdout))
+                                 {
+                                     errorDetails.AppendLine($"标准输出：{stdout}");
+@@ -743,13 +743,8 @@ public static class AgentHelper
+ 
+         DispatcherHelper.PostOnMainThread(() =>
+         {
+-            if (MaaProcessor.CheckShouldLog(outData))
+-                processor.AddLog(outData, (Avalonia.Media.IBrush?)null);
+-            else
+-            {
+-                using var _ = PushAgentLogContext(processor, streamKind);
+-                LoggerHelper.Info(outData);
+-            }
++            using var _ = PushAgentLogContext(processor, streamKind);
++            LoggerHelper.Info(outData);
+         });
+     }
+ 
+diff --git a/MFAAvalonia/Extensions/MaaFW/MaaProcessor.cs b/MFAAvalonia/Extensions/MaaFW/MaaProcessor.cs
+index 54e6302..b3c3161 100644
+--- a/MFAAvalonia/Extensions/MaaFW/MaaProcessor.cs
++++ b/MFAAvalonia/Extensions/MaaFW/MaaProcessor.cs
+@@ -1793,6 +1793,13 @@ public class MaaProcessor
+         }
+ 
+         var callbackName = jObject["name"]?.ToString() ?? string.Empty;
++        if (args.Message == MaaMsg.Node.Action.Succeeded && Volatile.Read(ref _isTaskRunActive) != 0
++            && CancellationTokenSource?.IsCancellationRequested != true)
++        {
++            var summary = MaaUmaDiagnostics.SummarizeNode(callbackName);
++            if (summary != null && _previewBranches.TryAdd(summary, 0))
++                AddLog(summary, (IBrush?)null);
++        }
+         if (CancellationTokenSource?.IsCancellationRequested != true && ShouldTraceNodeEvent(jObject, args.Message))
+             TelemetryService.RecordNodeEvent(InstanceId, args.Message, args.Details);
+ 
+@@ -3183,9 +3190,17 @@ public class MaaProcessor
+         EnqueueCommand(() => StartInternal(dragItemViewModels, onlyStart, checkUpdate, ignoreCheckedState));
+     }
+ 
++    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> _previewBranches = new();
++
+     private Task StartInternal(List<DragItemViewModel>? dragItemViewModels, bool onlyStart, bool checkUpdate, bool ignoreCheckedState = false)
+     {
+         using var logScope = BeginInstanceLogScope("StartTask", "Worker");
++        if (!onlyStart)
++        {
++            _previewBranches.Clear();
++            DispatcherHelper.RunOnMainThread(ClearLogs);
++            MaaUmaDiagnostics.Begin(this);
++        }
+         // 保存当前的任务列表，以便在重新加载时保留用户调整的顺序和 check 状态
+         var currentTasks = new Collection<DragItemViewModel>(ViewModel?.TaskItemViewModels.ToList() ?? new List<DragItemViewModel>());
+ 
+@@ -3205,6 +3220,7 @@ public class MaaProcessor
+             return Task.CompletedTask;
+         }
+ 
++        if (!onlyStart) MaaUmaDiagnostics.Finish(this, "InitializationFailed");
+         EndTaskRun();
+         return Task.CompletedTask;
+     }
+@@ -3250,6 +3266,7 @@ public class MaaProcessor
+         }
+         finally
+         {
++            if (!onlyStart) MaaUmaDiagnostics.Finish(this, Status.ToString());
+             EndTaskRun();
+         }
+     }
+@@ -3305,6 +3322,7 @@ public class MaaProcessor
+         {
+             tasks ??= new List<DragItemViewModel>();
+             _tempTasks = tasks;
++            MaaUmaDiagnostics.SetQueue(this, tasks);
+             runId = ViewModel?.BeginTaskRun(tasks) ?? 0;
+             LoggerHelper.Info($"准备执行任务队列：任务数量={tasks.Count}");
+             var taskAndParams = tasks.Select((task, index) => CreateNodeAndParam(task, index + 1, runId)).ToList();
+@@ -3341,6 +3359,7 @@ public class MaaProcessor
+             await TaskManager.RunTaskAsync(async () =>
+             {
+                 await ExecuteTasks(token);
++                if (!onlyStart) MaaUmaDiagnostics.Finish(this, Status.ToString());
+                 Stop(Status, true, onlyStart);
+             }, token: token, name: "启动任务");
+         }
+diff --git a/MFAAvalonia/Extensions/MaaFW/TaskLoader.cs b/MFAAvalonia/Extensions/MaaFW/TaskLoader.cs
+index 7d57c5d..d8da72c 100644
+--- a/MFAAvalonia/Extensions/MaaFW/TaskLoader.cs
++++ b/MFAAvalonia/Extensions/MaaFW/TaskLoader.cs
+@@ -31,6 +31,9 @@ public class TaskLoader(MaaInterface? maaInterface, TaskQueueViewModel taskQueue
+         ref bool firstTask,
+         IList<DragItemViewModel>? oldDrags = null)
+     {
++        // No development/testing entries in the public MaaUma queue, even after a resource update.
++        tasks = tasks.Where(task => task.Name?.StartsWith("临时测试", StringComparison.Ordinal) != true
++            && task.Entry?.StartsWith("临时测试", StringComparison.Ordinal) != true).ToList();
+         var instanceConfig = taskQueueViewModel.Processor.InstanceConfiguration;
+ 
+         var currentTasks = instanceConfig.GetValue(ConfigurationKeys.CurrentTasks, new List<string>());
+diff --git a/MFAAvalonia/Helper/FileLogExporter.cs b/MFAAvalonia/Helper/FileLogExporter.cs
+index 689a4f5..f25918d 100644
+--- a/MFAAvalonia/Helper/FileLogExporter.cs
++++ b/MFAAvalonia/Helper/FileLogExporter.cs
+@@ -33,6 +33,7 @@ public static class FileLogExporter
+         IStorageProvider? storageProvider,
+         ExportLogPackageOptions? options = null)
+     {
++        options ??= new ExportLogPackageOptions { IncludeCustomLog = false, IncludeOnErrorImages = false, IncludeOtherImages = false };
+         if (!await ExportSemaphore.WaitAsync(0))
+         {
+             ToastHelper.Info(LangKeys.ExportLog.ToLocalization(), LangKeys.ExportLogInProgress.ToLocalization());
+@@ -76,7 +77,7 @@ public static class FileLogExporter
+                 {
+                     Title = LangKeys.ExportLog.ToLocalization(),
+                     DefaultExtension = "zip",
+-                    SuggestedFileName = $"log_{DateTime.Now:yyyyMMdd_HHmmss}"
++                    SuggestedFileName = $"MaaUma-diagnostics-{DateTime.Now:yyyyMMdd_HHmmss}"
+                 });
+ 
+                 if (saveFile == null)
+@@ -86,9 +87,7 @@ public static class FileLogExporter
+                 string baseDirectory = AppPaths.DataRoot;
+ 
+                 // 获取符合条件的日志文件和图片文件
+-                var eligibleFiles = await Task.Run(() => options == null
+-                    ? GetEligibleFiles(baseDirectory)
+-                    : GetEligibleFiles(baseDirectory, options));
++                var eligibleFiles = await Task.Run(() => GetEligibleFiles(baseDirectory, options));
+ 
+                 if (!eligibleFiles.Any())
+                 {
+@@ -104,6 +103,7 @@ public static class FileLogExporter
+                 try
+                 {
+                     var copiedCount = 0;
++                    var skipped = new List<string>();
+                     var skippedCount = 0;
+ 
+                     await Task.Run(() =>
+@@ -129,6 +129,7 @@ public static class FileLogExporter
+                             catch (Exception ex)
+                             {
+                                 skippedCount++;
++                                skipped.Add(Path.Combine(file.RelativePath ?? "", Path.GetFileName(file.FullName)));
+                                 LoggerHelper.Warning($"导出日志时跳过文件（可能正在占用）: {file.FullName}\n{ex.Message}");
+                             }
+                         }
+@@ -141,7 +142,12 @@ public static class FileLogExporter
+                         return ExportLogResult.Failed;
+                     }
+ 
+-                    var archiveFiles = await Task.Run(() => CreateArchiveVolumes(tempDir));
++                    var processor = options.Processor ?? MaaProcessorManager.Instance.Current;
++                    var archiveFiles = await Task.Run(() =>
++                    {
++                        MaaUmaDiagnostics.WriteExportManifest(tempDir, processor, skipped);
++                        return CreateArchiveVolumes(tempDir);
++                    });
+                     await PublishArchiveVolumesAsync(saveFile, archiveFiles);
+ 
+                     if (skippedCount > 0)
+@@ -301,19 +307,15 @@ public static class FileLogExporter
+         if (!Directory.Exists(debugDir))
+             return [];
+ 
+-        var allFiles = Directory.GetFiles(debugDir, "*", SearchOption.AllDirectories);
+-        var namedMaaLogs = allFiles.Where(file =>
+-            Path.GetFileName(file).StartsWith("maa.log", StringComparison.OrdinalIgnoreCase));
+-
+-        if (namedMaaLogs.Any())
+-            return namedMaaLogs;
+-
+-        return allFiles.Where(file =>
+-            Path.GetExtension(file).Equals(".log", StringComparison.OrdinalIgnoreCase)
+-            && !Path.GetFileName(file).StartsWith("custom.log", StringComparison.OrdinalIgnoreCase)
+-            && !IsPathUnderFolder(file, ExcludedFolder));
++        return Directory.EnumerateFiles(debugDir, "*", SearchOption.TopDirectoryOnly)
++            .Where(file => IsMaaUmaTraceName(Path.GetFileName(file)));
+     }
+ 
++    public static bool IsMaaUmaTraceName(string name) =>
++        name.StartsWith("maafw.log", StringComparison.OrdinalIgnoreCase)
++        || name.StartsWith("maa.log", StringComparison.OrdinalIgnoreCase)
++        || name.Equals("maauma-agent.log", StringComparison.OrdinalIgnoreCase);
++
+     private static IEnumerable<string> GetCustomLogFiles(string baseDirectory)
+     {
+         if (!Directory.Exists(baseDirectory))
+@@ -630,6 +632,7 @@ public static class FileLogExporter
+ 
+ public sealed class ExportLogPackageOptions
+ {
++    public MaaProcessor? Processor { get; init; }
+     public bool IncludeMaaLog { get; init; } = true;
+     public bool IncludeGuiLog { get; init; } = true;
+     public bool IncludeCustomLog { get; init; } = true;
+diff --git a/MFAAvalonia/Helper/MaaUmaDiagnostics.cs b/MFAAvalonia/Helper/MaaUmaDiagnostics.cs
+new file mode 100644
+index 0000000..549fa78
+--- /dev/null
++++ b/MFAAvalonia/Helper/MaaUmaDiagnostics.cs
+@@ -0,0 +1,140 @@
++using MaaFramework.Binding.Interop.Native;
++using MFAAvalonia.Extensions.MaaFW;
++using MFAAvalonia.Helper.ValueType;
++using Newtonsoft.Json;
++using Newtonsoft.Json.Linq;
++using System;
++using System.Collections.Generic;
++using System.IO;
++using System.Linq;
++using System.Security.Cryptography;
++using System.Text;
++
++namespace MFAAvalonia.Helper;
++
++// Only serializes an allowlist. Never attach appsettings, device addresses, free-form
++// option inputs, task remarks, injected paths, GitHub tokens or the full instance config.
++public static class MaaUmaDiagnostics
++{
++    private const string Build = "MaaUma Avalonia Preview 1 (MFAAvalonia v2.15.2)";
++    private static readonly object Gate = new();
++
++    public static string? SummarizeNode(string node) => node switch
++    {
++        "团队竞技场_首次进入竞技值不足" or "团队竞技场_竞技值不足" => "团队竞技场：发现竞技值不足。",
++        "日常赛事_入场券已用完" => "日常赛事：入场券已用完。",
++        "日常传奇赛事_入场券已用完" => "日常传奇赛事：入场券已用完。",
++        _ => null
++    };
++
++    private static string GetPath(MaaProcessor processor)
++    {
++        var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(processor.InstanceId)))[..16];
++        return Path.Combine(AppPaths.DataRoot, "debug", $"maauma-run-{key}.json");
++    }
++
++    private static JObject NewManifest() => new()
++    {
++        ["frontend"] = Build,
++        ["frameworkVersion"] = MaaUtility.MaaVersion(),
++        ["resourceVersion"] = MaaProcessor.Interface?.Version,
++        ["resourceInterfaceSha256"] = InterfaceHash(),
++        ["logContents"] = "原始日志可能包含前几轮记录；请按本轮起止时间定位。分享前请检查日志和截图中的个人信息。"
++    };
++
++    private static string? InterfaceHash()
++    {
++        if (!File.Exists(AppPaths.InterfaceJsonPath)) return null;
++        using var stream = File.OpenRead(AppPaths.InterfaceJsonPath);
++        return Convert.ToHexString(SHA256.HashData(stream));
++    }
++
++    public static void Begin(MaaProcessor processor) => Update(processor, _ =>
++    {
++        var manifest = NewManifest();
++        manifest["runId"] = Guid.NewGuid().ToString("N");
++        manifest["startedAt"] = DateTimeOffset.Now.ToString("O");
++        manifest["status"] = "Initializing";
++        manifest["tasks"] = new JArray();
++        LoggerHelper.Info($"[MaaUma] 开始运行：runId={manifest["runId"]}, startedAt={manifest["startedAt"]}");
++        return manifest;
++    });
++
++    public static void SetQueue(MaaProcessor processor, IReadOnlyList<DragItemViewModel> tasks) => Update(processor, manifest =>
++    {
++        manifest["resourceVersion"] = MaaProcessor.Interface?.Version;
++        manifest["resourceInterfaceSha256"] = InterfaceHash();
++        manifest["status"] = "Running";
++        manifest["tasks"] = new JArray(tasks.Select(item => new JObject
++        {
++            ["name"] = item.InterfaceItem?.Name,
++            ["entry"] = item.InterfaceItem?.Entry,
++            ["repeat"] = item.InterfaceItem?.Repeatable == true ? item.InterfaceItem.RepeatCount ?? 1 : 1,
++            ["options"] = DescribeOptions(item.InterfaceItem?.Option)
++        }));
++        return manifest;
++    });
++
++    private static JArray DescribeOptions(IEnumerable<MaaInterface.MaaInterfaceSelectOption>? source)
++        => new((source ?? []).Select(option =>
++        {
++            var choice = new JObject { ["name"] = option.Name };
++            if (option.Name != null && MaaProcessor.Interface?.Option?.TryGetValue(option.Name, out var definition) == true
++                && (definition.IsSelect || definition.IsSwitch) && definition.Cases is { Count: > 0 } cases)
++            {
++                var index = option.Index ?? 0;
++                if (index >= 0 && index < cases.Count)
++                {
++                    var current = cases[index];
++                    choice["case"] = current.Name;
++                    choice["subOptions"] = DescribeOptions(option.SubOptions?.Where(sub => current.Option?.Contains(sub.Name!) == true));
++                }
++            }
++            else if (option.SubOptions is { Count: > 0 })
++            {
++                choice["subOptions"] = DescribeOptions(option.SubOptions);
++            }
++            // Do not include free-form Data or pipeline overrides.
++            return choice;
++        }));
++
++    public static void Finish(MaaProcessor processor, string result) => Update(processor, manifest =>
++    {
++        if (manifest["finishedAt"] != null) return manifest;
++        manifest["status"] = result;
++        manifest["finishedAt"] = DateTimeOffset.Now.ToString("O");
++        return manifest;
++    });
++
++    internal static void WriteExportManifest(string destination, MaaProcessor? processor, List<string> skipped)
++    {
++        JObject manifest;
++        lock (Gate)
++        {
++            var path = processor == null ? null : GetPath(processor);
++            manifest = path != null && File.Exists(path) ? JObject.Parse(File.ReadAllText(path)) : NewManifest();
++        }
++        manifest["exportedAt"] = DateTimeOffset.Now.ToString("O");
++        manifest["exportResourceVersion"] = MaaProcessor.Interface?.Version;
++        manifest["skippedFiles"] = new JArray(skipped);
++        File.WriteAllText(Path.Combine(destination, "run-context.json"), manifest.ToString(Formatting.Indented));
++    }
++
++    private static void Update(MaaProcessor processor, Func<JObject, JObject> change)
++    {
++        lock (Gate)
++        {
++            try
++            {
++                var path = GetPath(processor);
++                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
++                var current = File.Exists(path) ? JObject.Parse(File.ReadAllText(path)) : new JObject();
++                var value = change(current);
++                var temp = path + ".tmp";
++                File.WriteAllText(temp, value.ToString(Formatting.Indented));
++                File.Move(temp, path, overwrite: true);
++            }
++            catch (Exception ex) { LoggerHelper.Warning($"[MaaUma] 无法记录运行诊断：{ex.Message}"); }
++        }
++    }
++}
+diff --git a/MFAAvalonia/Helper/TaskOptionGenerator.cs b/MFAAvalonia/Helper/TaskOptionGenerator.cs
+index ed3a642..c7ed5a3 100644
+--- a/MFAAvalonia/Helper/TaskOptionGenerator.cs
++++ b/MFAAvalonia/Helper/TaskOptionGenerator.cs
+@@ -708,18 +708,42 @@ public class TaskOptionGenerator(TaskQueueViewModel viewModel, Action saveConfig
+         interfaceOption.Cases?.ForEach(c => c.InitializeDisplayName());
+         interfaceOption.InitializeIcon();
+ 
+-        var comboBox = new ComboBox
+-        {
+-            MinWidth = 120,
+-            Classes = { "LimitWidth" },
+-            Margin = new Thickness(0, 2, 0, 2),
+-            ItemsSource = interfaceOption.Cases,
+-            SelectedIndex = option.Index ?? 0,
+-            HorizontalAlignment = HorizontalAlignment.Stretch
++        var cases = interfaceOption.Cases ?? [];
++        var selected = Math.Clamp(option.Index ?? 0, 0, Math.Max(0, cases.Count - 1));
++        var summary = new TextBlock();
++        void RefreshSummary() => summary.Text = cases.Count == 0 ? "无可用选项" : cases[selected].DisplayName;
++        RefreshSummary();
++
++        // Expand in the page (not a popup); cap long lists so other options remain reachable.
++        var expander = new Expander { Header = summary, HorizontalAlignment = HorizontalAlignment.Stretch };
++        var list = new ListBox
++        {
++            Classes = { "Fluent" },
++            MaxHeight = 220,
++            ItemTemplate = new FuncDataTemplate<MaaInterface.MaaInterfaceOptionCase>((item, _) =>
++                item == null ? new TextBlock() : CreateComboBoxItemContent(item, false))
+         };
+-        
+-        BindIdleEnabled(comboBox);
+-        SetupComboBoxTemplate(comboBox);
++        var body = new StackPanel { Spacing = 4 };
++        var search = new TextBox { Watermark = "搜索选项", IsVisible = cases.Count > 12 };
++        body.Children.Add(search);
++        body.Children.Add(list);
++        expander.Content = body;
++        BindIdleEnabled(expander);
++
++        var refreshing = false;
++        void Filter()
++        {
++            refreshing = true;
++            try
++            {
++                var query = search.Text?.Trim() ?? string.Empty;
++                list.ItemsSource = cases.Where(item => item.DisplayName.Contains(query, StringComparison.OrdinalIgnoreCase)).ToList();
++                list.SelectedItem = cases.Count == 0 ? null : cases[selected];
++            }
++            finally { refreshing = false; }
++        }
++        search.TextChanged += (_, _) => Filter();
++        Filter();
+ 
+         // Sub-options container
+         var subOptionsContainer = new StackPanel();
+@@ -746,23 +770,18 @@ public class TaskOptionGenerator(TaskQueueViewModel viewModel, Action saveConfig
+             }
+         }
+ 
+-        comboBox.SelectionChanged += (_, _) =>
++        list.SelectionChanged += (_, _) =>
+         {
+-            var selectedCase = comboBox.SelectedItem as MaaInterface.MaaInterfaceOptionCase;
+-            var resolvedIndex = selectedCase != null && interfaceOption.Cases != null
+-                ? interfaceOption.Cases.FindIndex(c => c.Name == selectedCase.Name)
+-                : comboBox.SelectedIndex;
+-
+-            option.Index = resolvedIndex;
+-            UpdateSubOptions(resolvedIndex);
++            if (refreshing || list.SelectedItem is not MaaInterface.MaaInterfaceOptionCase item) return;
++            var index = cases.IndexOf(item);
++            if (index < 0 || index == selected) return;
++            selected = index;
++            option.Index = index;
++            RefreshSummary();
++            UpdateSubOptions(index);
+             saveConfigurationAction();
+         };
+-        
+-        UpdateSubOptions(option.Index ?? 0);
+-        ComboBoxExtensions.SetDisableNavigationOnLostFocus(comboBox, true);
+-        ComboBoxExtensions.SetCanSearch(comboBox, true);
+-        ComboBoxExtensions.SetSearchMemberPath(comboBox, "DisplayName");
+-        comboBox.Bind(ComboBoxExtensions.SearchWatermarkProperty, new I18nBinding(LangKeys.Search));
++        UpdateSubOptions(selected);
+         // Header
+         var labelPanel = CreateLabelPanel(option.DisplayName, option.Name, interfaceOption.Description, interfaceOption.Document);
+         var icon = CreateIcon(interfaceOption);
+@@ -770,12 +789,12 @@ public class TaskOptionGenerator(TaskQueueViewModel viewModel, Action saveConfig
+         labelPanel.Children.Insert(0, icon);
+ 
+         Grid.SetColumn(labelPanel, 0);
+-        Grid.SetColumn(comboBox, 1);
++        Grid.SetColumn(expander, 1);
+         
+-        AddResponsiveBehavior(grid, labelPanel, comboBox);
++        AddResponsiveBehavior(grid, labelPanel, expander);
+         
+         grid.Children.Add(labelPanel);
+-        grid.Children.Add(comboBox);
++        grid.Children.Add(expander);
+ 
+         wrapper.Children.Add(grid);
+         
+diff --git a/MFAAvalonia/Helper/ValueType/MFATask.cs b/MFAAvalonia/Helper/ValueType/MFATask.cs
+index f518871..fe2e20a 100644
+--- a/MFAAvalonia/Helper/ValueType/MFATask.cs
++++ b/MFAAvalonia/Helper/ValueType/MFATask.cs
+@@ -113,6 +113,8 @@ public partial class MFATask : ObservableObject
+                 return Complete(MFATaskStatus.FAILED, ContinueOnError);
+             }
+             else
++                if (Type == MFATaskType.MAAFW)
++                    OwnerViewModel?.AddLog($"{LanguageHelper.GetLocalizedString(Name)}：已完成", Brushes.SeaGreen, changeColor: false);
+                 OwnerViewModel?.MarkTaskSucceeded(SourceItem, RunId);
+             return Complete(MFATaskStatus.SUCCEEDED);
+         }
+diff --git a/MFAAvalonia/Helper/VersionChecker.cs b/MFAAvalonia/Helper/VersionChecker.cs
+index 6e6d111..f1cbd05 100644
+--- a/MFAAvalonia/Helper/VersionChecker.cs
++++ b/MFAAvalonia/Helper/VersionChecker.cs
+@@ -610,8 +610,12 @@ public static class VersionChecker
+         }
+     }
+ 
++    // Resource updates remain upstream; the frontend has its own distribution channel.
++    private static bool CanReplaceMaaUmaFrontend => false;
++
+     public static async Task CheckForMFAUpdatesAsync(bool isGithub = true)
+     {
++        if (!CanReplaceMaaUmaFrontend) return;
+         try
+         {
+             Instances.RootViewModel.SetUpdating(true);
+@@ -1926,6 +1930,7 @@ public static class VersionChecker
+ 
+     public async static Task UpdateMFA(bool isGithub, bool noDialog = false)
+     {
++        if (!CanReplaceMaaUmaFrontend) return;
+         Instances.RootViewModel.SetUpdating(true);
+         ProgressBar? progress = null;
+         TextBlock? textBlock = null;
+diff --git a/MFAAvalonia/ViewModels/Pages/TaskQueueViewModel.cs b/MFAAvalonia/ViewModels/Pages/TaskQueueViewModel.cs
+index 2412f2f..4da2f08 100644
+--- a/MFAAvalonia/ViewModels/Pages/TaskQueueViewModel.cs
++++ b/MFAAvalonia/ViewModels/Pages/TaskQueueViewModel.cs
+@@ -1850,7 +1850,7 @@ public partial class TaskQueueViewModel : ViewModelBase, IDisposable
+ 
+         Instances.DialogManager.CreateDialog()
+             .WithTitle(LangKeys.ExportLog.ToLocalization())
+-            .WithViewModel(dialog => new ExportLogDialogViewModel(dialog))
++            .WithViewModel(dialog => new ExportLogDialogViewModel(dialog, Processor))
+             .Dismiss().ByClickingBackground()
+             .TryShow();
+ 
+diff --git a/MFAAvalonia/ViewModels/UsersControls/ExportLogDialogViewModel.cs b/MFAAvalonia/ViewModels/UsersControls/ExportLogDialogViewModel.cs
+index ffe3006..ba184ea 100644
+--- a/MFAAvalonia/ViewModels/UsersControls/ExportLogDialogViewModel.cs
++++ b/MFAAvalonia/ViewModels/UsersControls/ExportLogDialogViewModel.cs
+@@ -1,3 +1,4 @@
++using MFAAvalonia.Extensions.MaaFW;
+ using CommunityToolkit.Mvvm.ComponentModel;
+ using CommunityToolkit.Mvvm.Input;
+ using MFAAvalonia.Extensions;
+@@ -23,11 +24,11 @@ public sealed partial class ExportLogDialogViewModel : ViewModelBase
+ 
+     [ObservableProperty]
+     [NotifyCanExecuteChangedFor(nameof(StartExportCommand))]
+-    private bool _includeCustomLog = true;
++    private bool _includeCustomLog;
+ 
+     [ObservableProperty]
+     [NotifyCanExecuteChangedFor(nameof(StartExportCommand))]
+-    private bool _includeOnErrorImages = true;
++    private bool _includeOnErrorImages;
+ 
+     [ObservableProperty]
+     [NotifyCanExecuteChangedFor(nameof(StartExportCommand))]
+@@ -35,7 +36,7 @@ public sealed partial class ExportLogDialogViewModel : ViewModelBase
+ 
+     [ObservableProperty]
+     [NotifyCanExecuteChangedFor(nameof(StartExportCommand))]
+-    private bool _includeOtherImages = true;
++    private bool _includeOtherImages;
+ 
+     [ObservableProperty] private ExportLogTimeRangeOption _selectedOnErrorImageTimeRange;
+     [ObservableProperty] private ExportLogTimeRangeOption _selectedVisionImageTimeRange;
+@@ -44,7 +45,7 @@ public sealed partial class ExportLogDialogViewModel : ViewModelBase
+ 
+     public IReadOnlyList<ExportLogTimeRangeOption> ImageTimeRangeOptions { get; }
+ 
+-    public string MaaLogLabel => "maa.log";
++    public string MaaLogLabel => "maafw.log / maauma-agent.log";
+     public string GuiLogLabel => "gui.log";
+     public string CustomLogLabel => "custom.log";
+     public string OnErrorFolderLabel => "on_error";
+@@ -53,9 +54,12 @@ public sealed partial class ExportLogDialogViewModel : ViewModelBase
+     public bool CanStartExport =>
+         !IsExporting && (IncludeMaaLog || IncludeGuiLog || IncludeCustomLog || IncludeOnErrorImages || IncludeVisionImages || IncludeOtherImages);
+ 
+-    public ExportLogDialogViewModel(ISukiDialog dialog)
++    private readonly MaaProcessor? _processor;
++
++    public ExportLogDialogViewModel(ISukiDialog dialog, MaaProcessor? processor = null)
+     {
+         _dialog = dialog;
++        _processor = processor;
+ 
+         ImageTimeRangeOptions =
+         [
+@@ -105,6 +109,7 @@ public sealed partial class ExportLogDialogViewModel : ViewModelBase
+     {
+         return new ExportLogPackageOptions
+         {
++            Processor = _processor,
+             IncludeMaaLog = IncludeMaaLog,
+             IncludeGuiLog = IncludeGuiLog,
+             IncludeCustomLog = IncludeCustomLog,
+diff --git a/MFAAvalonia/Views/Mobile/RootViewContent.axaml b/MFAAvalonia/Views/Mobile/RootViewContent.axaml
+index e50fc58..7ea335c 100644
+--- a/MFAAvalonia/Views/Mobile/RootViewContent.axaml
++++ b/MFAAvalonia/Views/Mobile/RootViewContent.axaml
+@@ -20,122 +20,24 @@
+     d:DesignHeight="600"
+     d:DesignWidth="360"
+     mc:Ignorable="d">
+-    <Design.DataContext>
+-        <windows:RootViewModel />
+-    </Design.DataContext>
+-
+-    <Grid>
+-        <Grid.Styles>
+-            <Style Selector="ToggleButton#ThemeModeToggle:pointerover">
+-                <Setter Property="Background" Value="{DynamicResource SukiPrimaryColor5}" />
+-            </Style>
+-            <Style Selector="ToggleButton#ThemeModeToggle:pointerover fluentIcon|FluentIcon#ThemeModeIcon">
+-                <Setter Property="RenderTransform" Value="scale(1.12)" />
+-            </Style>
+-        </Grid.Styles>
+-
+-        <LayoutTransformControl
+-            LayoutTransform="{Binding ScaleTransform, Source={x:Static helper:FontService.Instance}}">
+-            <Grid RowDefinitions="*">
+-                <ProgressBar Height="30" Width="360"
+-                             Minimum="0" HorizontalAlignment="Center"
+-                             Maximum="100" VerticalAlignment="Center"
+-                             Value="{Binding ConfigSwitchProgress}"
+-                             IsVisible="{Binding IsConfigSwitching}" />
+-                <suki:SukiSideMenu IsVisible="{Binding '!IsConfigSwitching'}" IsMenuExpanded="False"
+-                                   IsSearchEnabled="False" OpenPaneLength="150">
+-                    <suki:SukiSideMenu.Items>
+-                        <suki:SukiSideMenuItem IsContentMovable="False"
+-                                               Header="{markup:I18n {x:Static helper:LangKeys.Home}}"
+-                                               Icon="{fluent:FluentIcon Icon=TasksApp,
+-                                                                IconVariant=Regular}"
+-                                               PageContent="{extensions:ServiceProvider ServiceType={x:Type pages:InstanceContainerView}}" />
+-                        <suki:SukiSideMenuItem IsContentMovable="False"
+-                                               Header="{markup:I18n {x:Static helper:LangKeys.Monitor}}"
+-                                               PageContent="{extensions:ServiceProvider ServiceType={x:Type pages:MonitorView}}">
+-                            <suki:SukiSideMenuItem.Icon>
+-                                <PathIcon Data="{StaticResource AppsGeometry}" Width="16" Height="16" />
+-                            </suki:SukiSideMenuItem.Icon>
+-                        </suki:SukiSideMenuItem>
+-                        <suki:SukiSideMenuItem IsContentMovable="False"
+-                                               Header="{markup:I18n {x:Static helper:LangKeys.ScreenshotPage}}"
+-                                               Icon="{fluent:FluentIcon Icon=Screenshot,
+-                                                               IconVariant=Regular}"
+-                                               PageContent="{extensions:ServiceProvider ServiceType={x:Type pages:ScreenshotView}}" />
+-                        <suki:SukiSideMenuItem IsContentMovable="False"
+-                                               Header="{markup:I18n {x:Static helper:LangKeys.ResourceOption}}"
+-                                               Icon="{fluent:FluentIcon Icon=Apps,
+-                                                               IconVariant=Regular}"
+-                                               IsVisible="False"
+-                                               PageContent="{extensions:ServiceProvider ServiceType={x:Type pages:ResourcesView}}" />
+-                    </suki:SukiSideMenu.Items>
+-
+-                    <suki:SukiSideMenu.HeaderContent>
+-                        <!-- Header Content -->
+-                    </suki:SukiSideMenu.HeaderContent>
+-
+-                    <suki:SukiSideMenu.FooterActionsContent>
+-                        <Grid>
+-                            <Button Margin="3,2,3,6"
+-                                    Width="40"
+-                                    Height="40"
+-                                    HorizontalAlignment="Left"
+-                                    HorizontalContentAlignment="Center"
+-                                    VerticalContentAlignment="Center"
+-                                    Padding="0"
+-                                    Classes="Basic"
+-                                    Click="SwitchToDarkTheme"
+-                                    IsVisible="{Binding BaseTheme, Source={x:Static helper:Instances.GuiSettingsUserControlModel}, Converter={converters:UniversalEqualityConverter}, ConverterParameter={x:Static styling:ThemeVariant.Light}, Mode=OneWay}">
+-                                <fluentIcon:FluentIcon Icon="WeatherMoon"
+-                                                       IconVariant="Regular"
+-                                                       IconSize="Size20"
+-                                                       Foreground="{DynamicResource SukiText}">
+-                                    <fluentIcon:FluentIcon.Transitions>
+-                                        <Transitions>
+-                                            <TransformOperationsTransition Property="RenderTransform"
+-                                                                           Duration="0:0:0.15" />
+-                                        </Transitions>
+-                                    </fluentIcon:FluentIcon.Transitions>
+-                                </fluentIcon:FluentIcon>
+-                            </Button>
+-
+-                            <Button Margin="3,2,3,6"
+-                                    Width="40"
+-                                    Height="40"
+-                                    HorizontalAlignment="Left"
+-                                    HorizontalContentAlignment="Center"
+-                                    VerticalContentAlignment="Center"
+-                                    Padding="0"
+-                                    Classes="Basic"
+-                                    Click="SwitchToLightTheme"
+-                                    IsVisible="{Binding BaseTheme, Source={x:Static helper:Instances.GuiSettingsUserControlModel}, Converter={converters:UniversalEqualityConverter}, ConverterParameter={x:Static styling:ThemeVariant.Dark}, Mode=OneWay}">
+-                                <fluentIcon:FluentIcon Icon="WeatherSunny"
+-                                                       IconVariant="Regular"
+-                                                       IconSize="Size20"
+-                                                       Foreground="{DynamicResource SukiText}">
+-                                    <fluentIcon:FluentIcon.Transitions>
+-                                        <Transitions>
+-                                            <TransformOperationsTransition Property="RenderTransform"
+-                                                                           Duration="0:0:0.15" />
+-                                        </Transitions>
+-                                    </fluentIcon:FluentIcon.Transitions>
+-                                </fluentIcon:FluentIcon>
+-                            </Button>
+-                        </Grid>
+-                    </suki:SukiSideMenu.FooterActionsContent>
+-
+-                    <suki:SukiSideMenu.FooterMenuItems>
+-                        <suki:SukiSideMenuItem IsContentMovable="False"
+-                                               Header="{markup:I18n {x:Static helper:LangKeys.Settings}}"
+-                                               Icon="{fluent:FluentIcon Icon=Settings,
+-                                                                   IconVariant=Regular}"
+-                                               PageContent="{extensions:ServiceProvider ServiceType={x:Type pages:SettingsView}}" />
+-                    </suki:SukiSideMenu.FooterMenuItems>
+-                </suki:SukiSideMenu>
++    <LayoutTransformControl LayoutTransform="{Binding ScaleTransform, Source={x:Static helper:FontService.Instance}}">
++        <Grid>
++            <ProgressBar Width="360" HorizontalAlignment="Center" VerticalAlignment="Center"
++                         Value="{Binding ConfigSwitchProgress}" IsVisible="{Binding IsConfigSwitching}" />
++            <Grid RowDefinitions="Auto,*" IsVisible="{Binding '!IsConfigSwitching'}">
++                <Border BorderBrush="{DynamicResource SukiBorderBrush}" BorderThickness="0,0,0,1" Padding="12,6">
++                    <StackPanel Orientation="Horizontal" Spacing="8">
++                        <RadioButton x:Name="TasksTab" GroupName="MaaUmaPage" Content="任务" IsChecked="True" />
++                        <RadioButton x:Name="SettingsTab" GroupName="MaaUmaPage" Content="设置" />
++                    </StackPanel>
++                </Border>
++                <Grid Grid.Row="1" Margin="10,6,10,8">
++                    <ContentControl IsVisible="{Binding IsChecked, ElementName=TasksTab}"
++                                    Content="{extensions:ServiceProvider ServiceType={x:Type pages:InstanceContainerView}}" />
++                    <ContentControl IsVisible="{Binding IsChecked, ElementName=SettingsTab}"
++                                    Content="{extensions:ServiceProvider ServiceType={x:Type pages:SettingsView}}" />
++                </Grid>
+             </Grid>
+-        </LayoutTransformControl>
+-
+-        <!-- First-use tutorial overlay -->
+-        <controls:TeachingTipOverlay x:Name="TutorialOverlay" />
+-    </Grid>
+-</UserControl>
+\ No newline at end of file
++        </Grid>
++    </LayoutTransformControl>
++</UserControl>
+diff --git a/MFAAvalonia/Views/Mobile/RootViewContent.axaml.cs b/MFAAvalonia/Views/Mobile/RootViewContent.axaml.cs
+index 2a1ffff..3b03b32 100644
+--- a/MFAAvalonia/Views/Mobile/RootViewContent.axaml.cs
++++ b/MFAAvalonia/Views/Mobile/RootViewContent.axaml.cs
+@@ -1,448 +1,13 @@
+-using Avalonia;
+ using Avalonia.Controls;
+-using Avalonia.Controls.Presenters;
+-using Avalonia.Controls.Primitives;
+-using Avalonia.Markup.Xaml;
+-using Avalonia.Styling;
+-using Avalonia.Threading;
+-using Avalonia.VisualTree;
+-using MFAAvalonia.Configuration;
+-using MFAAvalonia.Helper;
+-using MFAAvalonia.Views.UserControls;
+-using MFAAvalonia.Views.UserControls.Settings;
+-using System;
+-using System.Collections.Generic;
+-using System.Linq;
+-using System.Threading.Tasks;
+-using SukiUI.Controls;
+ 
+ namespace MFAAvalonia.Views.Mobile;
+ 
+ public partial class RootViewContent : UserControl
+ {
+-    public RootViewContent()
+-    {
+-        InitializeComponent();
+-        Loaded += OnLoaded;
+-    }
++    public RootViewContent() => InitializeComponent();
+ 
+-    private void OnLoaded(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+-    {
+-        Loaded -= OnLoaded;
++    public void NavigateToSettings() => SettingsTab.IsChecked = true;
+ 
+-        if (!AppRuntime.IsNewInstance) return;
+-
+-        var completed = ConfigurationManager.Current.GetValue(
+-            ConfigurationKeys.HasCompletedFirstUseTutorial, false);
+-        if (completed) return;
+-
+-        DispatcherHelper.RunOnMainThread(async () =>
+-        {
+-            await WaitForControlReady("TopToolbar", maxRetries: 30, delayMs: 200);
+-            TryStartTutorial();
+-        });
+-    }
+-
+-    private async Task WaitForControlReady(string controlName, int maxRetries, int delayMs)
+-    {
+-        for (int i = 0; i < maxRetries; i++)
+-        {
+-            await Task.Delay(delayMs);
+-            var control = FindDescendantByName<Control>(this, controlName);
+-            if (control != null && control.Bounds.Width > 1 && control.Bounds.Height > 1)
+-                return;
+-        }
+-    }
+-
+-    #region Navigation Helpers
+-
+-    private SukiSideMenu? GetSideMenu()
+-    {
+-        return this.GetVisualDescendants().OfType<SukiSideMenu>().FirstOrDefault();
+-    }
+-
+-    private void NavigateToSettings()
+-    {
+-        var sideMenu = GetSideMenu();
+-        var settingsItem = sideMenu?.FooterMenuItems?.OfType<SukiSideMenuItem>().FirstOrDefault();
+-        if (settingsItem != null && sideMenu != null)
+-            sideMenu.SelectedItem = settingsItem;
+-    }
+-
+-    private void NavigateToHome()
+-    {
+-        var sideMenu = GetSideMenu();
+-        var homeItem = sideMenu?.Items.OfType<SukiSideMenuItem>().FirstOrDefault();
+-        if (homeItem != null && sideMenu != null)
+-            sideMenu.SelectedItem = homeItem;
+-    }
+-
+-    private void SwitchToDarkTheme(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+-    {
+-        Instances.GuiSettingsUserControlModel.BaseTheme = ThemeVariant.Dark;
+-    }
+-
+-    private void SwitchToLightTheme(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+-    {
+-        Instances.GuiSettingsUserControlModel.BaseTheme = ThemeVariant.Light;
+-    }
+-
+-    #endregion
+-
+-    #region Control Finders
+-
+-    private Control? FindTaskListHeaderButton(int index)
+-    {
+-        var panel = FindDescendantByName<StackPanel>(this, "TaskListHeaderButtons");
+-        if (panel == null) return null;
+-        var buttons = panel.Children.OfType<Button>().ToList();
+-        return index < buttons.Count ? buttons[index] : null;
+-    }
+-
+-    private Control? FindLogExportButton()
+-    {
+-        var logCard = FindDescendantByName<Control>(this, "LogCard");
+-        if (logCard == null) return null;
+-        // The export button is the first Button inside LogCard's HeaderActions StackPanel
+-        var headerPanels = logCard.GetVisualDescendants().OfType<StackPanel>()
+-            .Where(sp => sp.Parent is ContentPresenter || sp.Classes.Contains("HeaderActions"))
+-            .ToList();
+-        foreach (var panel in logCard.GetVisualDescendants().OfType<StackPanel>())
+-        {
+-            var buttons = panel.Children.OfType<Button>().ToList();
+-            if (buttons.Count >= 2)
+-            {
+-                // Found the header actions panel with export + clear buttons
+-                return buttons[0]; // Export button
+-            }
+-        }
+-        return null;
+-    }
+-
+-    private Control? FindStartupSettingsControl()
+-    {
+-        return FindDescendantOfType<StartSettingsUserControl>(this);
+-    }
+-
+-    private Control? FindBeforeAfterTaskControl()
+-    {
+-        var startSettings = FindDescendantOfType<StartSettingsUserControl>(this);
+-        if (startSettings == null) return null;
+-        // The first GlassCard contains BeforeTask and AfterTask ComboBoxes
+-        return startSettings.GetVisualDescendants().OfType<GlassCard>().FirstOrDefault();
+-    }
+-
+-    private Control? FindSoftwarePathControl()
+-    {
+-        var startSettings = FindDescendantOfType<StartSettingsUserControl>(this);
+-        if (startSettings == null) return null;
+-        // Find the GlassCard containing SoftwarePath by looking for the TextBox bound to it
+-        foreach (var card in startSettings.GetVisualDescendants().OfType<GlassCard>())
+-        {
+-            var hasPath = card.GetVisualDescendants().OfType<TextBox>()
+-                .Any(tb => tb.GetValue(TextBox.TextProperty) != null || tb.Width is 215); // SoftwarePath TextBox has Width=215 inside this card
+-            var hasNumeric = card.GetVisualDescendants().OfType<NumericUpDown>().Any();
+-            if (hasPath && hasNumeric)
+-                return card;
+-        }
+-        return startSettings;
+-    }
+-
+-    private Control? FindFirstTaskCheckBox()
+-    {
+-        var taskListBox = FindDescendantByName<ListBox>(this, "TaskListBox");
+-        if (taskListBox == null) return null;
+-        // Find the first visible CheckBox inside the TaskListBox
+-        return taskListBox.GetVisualDescendants()
+-            .OfType<CheckBox>()
+-            .FirstOrDefault(cb => cb.IsVisible && cb.Bounds.Width > 1);
+-    }
+-
+-    private Control? FindFirstTaskListBoxItem()
+-    {
+-        var taskListBox = FindDescendantByName<ListBox>(this, "TaskListBox");
+-        if (taskListBox == null) return null;
+-        // Find the first visible ListBoxItem
+-        return taskListBox.GetVisualDescendants()
+-            .OfType<ListBoxItem>()
+-            .FirstOrDefault(item => item.IsVisible && item.Bounds.Width > 1);
+-    }
+-
+-    #endregion
+-
+-    public void TryStartTutorial()
+-    {
+-        try
+-        {
+-            var overlay = this.FindControl<TeachingTipOverlay>("TutorialOverlay");
+-            if (overlay == null) return;
+-
+-            // Always start from the home page
+-            NavigateToHome();
+-
+-            var root = this;
+-
+-            var steps = new List<TutorialStep>();
+-
+-            // === Home Page Steps ===
+-
+-            // Step 1: Toolbar overview
+-            steps.Add(new TutorialStep
+-            {
+-                TitleKey = LangKeys.TutorialStepConnectTitle,
+-                DescriptionKey = LangKeys.TutorialStepConnectDesc,
+-                FindTarget = () => FindDescendantByName<Control>(root, "TopToolbar"),
+-                PreferredPlacement = TipPlacement.Bottom,
+-                CutoutPadding = new Thickness(12, 8, 12, 8)
+-            });
+-
+-            // Step 2: Resource selector (adaptive: wide/compact)
+-            steps.Add(new TutorialStep
+-            {
+-                TitleKey = LangKeys.TutorialStepResourceTitle,
+-                DescriptionKey = LangKeys.TutorialStepResourceDesc,
+-                FindTarget = () => FindAdaptiveControl("ResourceSelectorPanel", "ResourceSelectorPanelCompact"),
+-                PreferredPlacement = TipPlacement.Bottom
+-            });
+-
+-            // Step 3: Controller type (adaptive: wide/compact)
+-            steps.Add(new TutorialStep
+-            {
+-                TitleKey = LangKeys.TutorialStepControllerTitle,
+-                DescriptionKey = LangKeys.TutorialStepControllerDesc,
+-                FindTarget = () => FindAdaptiveControl("ControllerSelectorPanel", "ControllerSelectorPanelCompact"),
+-                PreferredPlacement = TipPlacement.Bottom
+-            });
+-
+-            // Step 4: Device selection (adaptive: wide/compact)
+-            steps.Add(new TutorialStep
+-            {
+-                TitleKey = LangKeys.TutorialStepDeviceTitle,
+-                DescriptionKey = LangKeys.TutorialStepDeviceDesc,
+-                FindTarget = () => FindAdaptiveControl("DeviceSelectorPanel", "DeviceSelectorPanelCompact"),
+-                PreferredPlacement = TipPlacement.Bottom
+-            });
+-
+-            // Step 5: Connection buttons (adaptive: wide/compact)
+-            steps.Add(new TutorialStep
+-            {
+-                TitleKey = LangKeys.TutorialStepConnectionTitle,
+-                DescriptionKey = LangKeys.TutorialStepConnectionDesc,
+-                FindTarget = () => FindAdaptiveControl("ConnectionButtonsPanel", "ConnectionButtonsPanelCompact"),
+-                PreferredPlacement = TipPlacement.Bottom
+-            });
+-
+-            // Step 6: Task list card overview
+-            steps.Add(new TutorialStep
+-            {
+-                TitleKey = LangKeys.TutorialStepAddTaskTitle,
+-                DescriptionKey = LangKeys.TutorialStepAddTaskDesc,
+-                FindTarget = () => FindDescendantByName<Control>(root, "TaskListCard"),
+-                PreferredPlacement = TipPlacement.Top
+-            });
+-
+-            // Step 7: SelectAll / DeselectAll buttons
+-            steps.Add(new TutorialStep
+-            {
+-                TitleKey = LangKeys.TutorialStepSelectAllTitle,
+-                DescriptionKey = LangKeys.TutorialStepSelectAllDesc,
+-                FindTarget = () => FindTaskListHeaderButton(0),
+-                PreferredPlacement = TipPlacement.Bottom,
+-                CutoutPadding = new Thickness(4, 4, 50, 4) // extend right to cover DeselectAll
+-            });
+-
+-            // Step 8: AddTask / Reset buttons
+-            steps.Add(new TutorialStep
+-            {
+-                TitleKey = LangKeys.TutorialStepAddTaskBtnTitle,
+-                DescriptionKey = LangKeys.TutorialStepAddTaskBtnDesc,
+-                FindTarget = () => FindTaskListHeaderButton(2),
+-                PreferredPlacement = TipPlacement.Bottom,
+-                CutoutPadding = new Thickness(4, 4, 50, 4) // extend right to cover Reset
+-            });
+-
+-            // Step 9: Start task button
+-            steps.Add(new TutorialStep
+-            {
+-                TitleKey = LangKeys.TutorialStepResetTaskTitle,
+-                DescriptionKey = LangKeys.TutorialStepResetTaskDesc,
+-                FindTarget = () => FindAdaptiveControl("TaskToggleBorder", "TaskToggleBorder1"),
+-                PreferredPlacement = TipPlacement.Bottom,
+-                CutoutPadding = new Thickness(4)
+-            });
+-
+-            // Step 10: Checkbox interaction tips (target the first checkbox)
+-            steps.Add(new TutorialStep
+-            {
+-                TitleKey = LangKeys.TutorialStepTaskInteractTitle,
+-                DescriptionKey = LangKeys.TutorialStepTaskInteractDesc,
+-                FindTarget = () => FindFirstTaskCheckBox(),
+-                PreferredPlacement = TipPlacement.Right,
+-                CutoutPadding = new Thickness(4)
+-            });
+-
+-            // Step 11: Task item right-click tips (target the first ListBoxItem)
+-            steps.Add(new TutorialStep
+-            {
+-                TitleKey = LangKeys.TutorialStepTaskItemTipTitle,
+-                DescriptionKey = LangKeys.TutorialStepTaskItemTipDesc,
+-                FindTarget = () => FindFirstTaskListBoxItem(),
+-                PreferredPlacement = TipPlacement.Right,
+-                CutoutPadding = new Thickness(4)
+-            });
+-
+-            // Step 12: Task settings card
+-            steps.Add(new TutorialStep
+-            {
+-                TitleKey = LangKeys.TutorialStepTaskOptionsTitle,
+-                DescriptionKey = LangKeys.TutorialStepTaskOptionsDesc,
+-                FindTarget = () => FindDescendantByName<Control>(root, "SettingCard"),
+-                PreferredPlacement = TipPlacement.Top
+-            });
+-
+-            // Step 13: Log card
+-            steps.Add(new TutorialStep
+-            {
+-                TitleKey = LangKeys.TutorialStepLogTitle,
+-                DescriptionKey = LangKeys.TutorialStepLogDesc,
+-                FindTarget = () => FindDescendantByName<Control>(root, "LogCard"),
+-                PreferredPlacement = TipPlacement.Top
+-            });
+-
+-            // Step 14: Export log button
+-            steps.Add(new TutorialStep
+-            {
+-                TitleKey = LangKeys.TutorialStepExportLogTitle,
+-                DescriptionKey = LangKeys.TutorialStepExportLogDesc,
+-                FindTarget = () => FindLogExportButton(),
+-                PreferredPlacement = TipPlacement.Bottom,
+-                CutoutPadding = new Thickness(6)
+-            });
+-
+-            // Step 15: Instance tab bar (multi-config)
+-            steps.Add(new TutorialStep
+-            {
+-                TitleKey = LangKeys.TutorialStepMultiConfigTitle,
+-                DescriptionKey = LangKeys.TutorialStepMultiConfigDesc,
+-                FindTarget = () => FindDescendantOfType<InstanceTabBar>(root),
+-                PreferredPlacement = TipPlacement.Bottom
+-            });
+-
+-            // Step 16: Settings sidebar icon
+-            steps.Add(new TutorialStep
+-            {
+-                TitleKey = LangKeys.TutorialStepSettingsTitle,
+-                DescriptionKey = LangKeys.TutorialStepSettingsDesc,
+-                FindTarget = () =>
+-                {
+-                    var sideMenu = root.GetVisualDescendants()
+-                        .OfType<SukiSideMenu>()
+-                        .FirstOrDefault();
+-                    return sideMenu?.FooterMenuItems?.OfType<SukiSideMenuItem>().FirstOrDefault();
+-                },
+-                PreferredPlacement = TipPlacement.Right
+-            });
+-
+-            // Step 17: Settings page overview (navigate to settings)
+-            steps.Add(new TutorialStep
+-            {
+-                TitleKey = LangKeys.TutorialStepSettingsPageTitle,
+-                DescriptionKey = LangKeys.TutorialStepSettingsPageDesc,
+-                FindTarget = () => FindDescendantByName<Control>(root, "SettingsLayout"),
+-                PreferredPlacement = TipPlacement.Left,
+-                OnEnter = () => NavigateToSettings(),
+-                OnLeave = () => NavigateToHome()
+-            });
+-
+-            // Step 18: Startup settings section
+-            steps.Add(new TutorialStep
+-            {
+-                TitleKey = LangKeys.TutorialStepStartupSettingsTitle,
+-                DescriptionKey = LangKeys.TutorialStepStartupSettingsDesc,
+-                FindTarget = () => FindStartupSettingsControl(),
+-                PreferredPlacement = TipPlacement.Left,
+-                OnEnter = () => NavigateToSettings(),
+-                OnLeave = () => NavigateToHome()
+-            });
+-
+-            // Step 19: Before/After task actions (first GlassCard)
+-            steps.Add(new TutorialStep
+-            {
+-                TitleKey = LangKeys.TutorialStepBeforeAfterTaskTitle,
+-                DescriptionKey = LangKeys.TutorialStepBeforeAfterTaskDesc,
+-                FindTarget = () => FindBeforeAfterTaskControl(),
+-                PreferredPlacement = TipPlacement.Left,
+-                OnEnter = () => NavigateToSettings(),
+-                OnLeave = () => NavigateToHome()
+-            });
+-
+-            // Step 20: Software path suggestion
+-            steps.Add(new TutorialStep
+-            {
+-                TitleKey = LangKeys.TutorialStepSoftwarePathTitle,
+-                DescriptionKey = LangKeys.TutorialStepSoftwarePathDesc,
+-                FindTarget = () => FindSoftwarePathControl(),
+-                PreferredPlacement = TipPlacement.Left,
+-                OnEnter = () => NavigateToSettings(),
+-                OnLeave = () => NavigateToHome()
+-            });
+-
+-            // Step 21: Re-watch tutorial hint (navigate to settings → about)
+-            steps.Add(new TutorialStep
+-            {
+-                TitleKey = LangKeys.TutorialStepRewatchTitle,
+-                DescriptionKey = LangKeys.TutorialStepRewatchDesc,
+-                FindTarget = () =>
+-                {
+-                    var card = FindDescendantByName<Control>(root, "TutorialCard");
+-                    card?.BringIntoView();
+-                    return card;
+-                },
+-                PreferredPlacement = TipPlacement.Top,
+-                OnEnter = () => NavigateToSettings(),
+-                OnLeave = () => NavigateToHome()
+-            });
+-
+-            overlay.StartTutorial(steps);
+-        }
+-        catch (Exception ex)
+-        {
+-            LoggerHelper.Error($"启动新手引导失败：原因={ex.Message}", ex);
+-        }
+-    }
+-
+-    /// <summary>
+-    /// Finds a visible control by name, trying the compact variant if the primary one is hidden.
+-    /// This handles the wide/compact responsive layout in TaskQueueView.
+-    /// </summary>
+-    private Control? FindAdaptiveControl(string wideName, string compactName)
+-    {
+-        // Use IsEffectivelyVisible to check the entire visual tree (including parent visibility)
+-        // IsVisible only checks the control's own property, not ancestors
+-        var wide = FindDescendantByName<Control>(this, wideName);
+-        if (wide != null && wide.IsEffectivelyVisible && wide.Bounds.Width > 1)
+-            return wide;
+-
+-        var compact = FindDescendantByName<Control>(this, compactName);
+-        if (compact != null && compact.IsEffectivelyVisible && compact.Bounds.Width > 1)
+-            return compact;
+-
+-        // Fallback: return whichever exists
+-        return compact ?? wide;
+-    }
+-
+-    private static T? FindDescendantByName<T>(Control root, string name) where T : Control
+-    {
+-        foreach (var child in root.GetVisualDescendants())
+-        {
+-            if (child is T control && control.Name == name)
+-                return control;
+-        }
+-        return null;
+-    }
+-
+-    private static T? FindDescendantOfType<T>(Control root) where T : Control
+-    {
+-        return root.GetVisualDescendants().OfType<T>().FirstOrDefault();
+-    }
++    // The upstream tour targets a different layout; the preview has its own quick-start guide.
++    public void TryStartTutorial() => TasksTab.IsChecked = true;
+ }
+diff --git a/MFAAvalonia/Views/Pages/TaskQueueView.axaml b/MFAAvalonia/Views/Pages/TaskQueueView.axaml
+index dc62261..8494544 100644
+--- a/MFAAvalonia/Views/Pages/TaskQueueView.axaml
++++ b/MFAAvalonia/Views/Pages/TaskQueueView.axaml
+@@ -1001,7 +1001,7 @@
+ 
+         <dashboard:DashboardCardGrid Grid.Row="1" Margin="-5 -2 -5 -5"
+                                      x:Name="TaskQueueDashboardGrid"
+-                                     GridId="TaskQueueView"
++                                     GridId="MaaUmaTaskQueue"
+                                      Columns="12"
+                                      Rows="8"
+                                      CellSpacing="10">
+@@ -1010,15 +1010,15 @@
+                                      GridColumn="4"
+                                      GridRow="0"
+                                      GridColumnSpan="4"
+-                                     GridRowSpan="5"
++                                     GridRowSpan="6"
+                                      ExpandedColumnSpan="4"
+-                                     ExpandedRowSpan="5">
++                                     ExpandedRowSpan="6">
+                 <dashboard:DashboardCard.TitleContent>
+                     <TextBlock FontSize="11"
+                                FontWeight="Bold"
+                                Foreground="{DynamicResource SukiLowText}"
+                                Margin="2,0,0,0"
+-                               Text="{markup:I18n {x:Static helper:LangKeys.TaskSettings}}"
++                               Text="任务选项"
+                                VerticalAlignment="Center" />
+                 </dashboard:DashboardCard.TitleContent>
+                 <dashboard:DashboardCard.HeaderActions>
+@@ -1104,32 +1104,6 @@
+                                 Width="16">
+                             <avalonia1:FluentIcon Icon="SelectAllOff" IconSize="Size16" IconVariant="Regular" />
+                         </Button>
+-                        <Button Classes="BasicTight TaskQueueBasicTight"
+-                                ClipToBounds="False"
+-                                Command="{Binding AddTaskCommand}"
+-                                Height="16"
+-                                IsEnabled="{Binding CurrentInstanceIdle, Source={x:Static helper:Instances.RootViewModel}}"
+-                                Margin="7,0,0,0"
+-                                Padding="0"
+-                                ToolTip.Tip="{markup:I18n {x:Static helper:LangKeys.AddTask}}">
+-                            <avalonia1:FluentIcon Icon="AddSquareMultiple" IconSize="Size16" IconVariant="Regular" />
+-                        </Button>
+-                        <Button Classes="BasicTight TaskQueueBasicTight SyncButton"
+-                                Command="{Binding ResetTasksCommand}"
+-                                IsEnabled="{Binding CurrentInstanceIdle, Source={x:Static helper:Instances.RootViewModel}}"
+-                                Margin="2,0,2,0"
+-                                Padding="0"
+-                                Width="24"
+-                                Height="24"
+-                                HorizontalContentAlignment="Center"
+-                                VerticalContentAlignment="Center"
+-                                ToolTip.Tip="{markup:I18n {x:Static helper:LangKeys.Reset}}">
+-                            <Path Data="{StaticResource RefreshGeometry}"
+-                                  Width="16"
+-                                  Height="16"
+-                                  Stretch="Uniform"
+-                                  Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+-                        </Button>
+                         <Button Classes="BasicTight PlayStopButton"
+                                 IsEnabled="{Binding ToggleEnable}"
+                                 Command="{Binding ToggleCommand}"
+@@ -1188,7 +1162,8 @@
+                     <ListBox Classes="Fluent"
+                              DragDrop.AllowDrop="{Binding Idle,Source={x:Static helper:Instances.RootViewModel}}"
+                              extensions:DragDropExtensions.EnableDragDrop="True"
+-                             extensions:DragDropExtensions.DragStartThreshold="2"
++                             extensions:DragDropExtensions.DragStartThreshold="4"
++                             extensions:DragDropExtensions.HoldDurationMilliseconds="220"
+                              extensions:DragDropExtensions.EnableAnimation="True"
+                              extensions:ScrollViewerExtensions.EnableEdgeFade="True"
+                              ItemsSource="{Binding Path=TaskItemViewModels}"
+@@ -1324,11 +1299,11 @@
+             <dashboard:DashboardCard x:Name="IntroductionCard"
+                                      CardId="task_desc"
+                                      GridColumn="4"
+-                                     GridRow="5"
++                                     GridRow="6"
+                                      GridColumnSpan="4"
+-                                     GridRowSpan="3"
++                                     GridRowSpan="2"
+                                      ExpandedColumnSpan="4"
+-                                     ExpandedRowSpan="3">
++                                     ExpandedRowSpan="2">
+                 <dashboard:DashboardCard.TitleContent>
+                     <TextBlock FontSize="11"
+                                FontWeight="Bold"
+@@ -1354,235 +1329,30 @@
+ 
+             </dashboard:DashboardCard>
+ 
+-            <dashboard:DashboardCard x:Name="LiveViewCard"
+-                                     CardId="live_view"
+-                                     GridColumn="8"
+-                                     GridRow="0"
+-                                     GridColumnSpan="4"
+-                                     GridRowSpan="4"
+-                                     ExpandedColumnSpan="4"
+-                                     ExpandedRowSpan="4"
+-                                     CollapsedHeight="40">
+-                <dashboard:DashboardCard.TitleContent>
+-                    <TextBlock FontSize="11"
+-                               FontWeight="Bold"
+-                               Foreground="{DynamicResource SukiLowText}"
+-                               Margin="2,0,0,0"
+-                               Text="{markup:I18n {x:Static helper:LangKeys.LiveView}}"
+-                               VerticalAlignment="Center" />
+-                </dashboard:DashboardCard.TitleContent>
+-                <Grid IsVisible="{Binding IsLiveViewExpanded}"
+-                      Margin="0,8,0,0"
+-                      HorizontalAlignment="Center"
+-                      VerticalAlignment="Top">
+-                    <Border x:Name="LiveViewFrame"
+-                            CornerRadius="12"
+-                            ClipToBounds="True"
+-                            Background="Transparent"
+-                            BorderBrush="{DynamicResource SukiControlBorderBrush}"
+-                            BorderThickness="0"
+-                            MinWidth="260"
+-                            MinHeight="160"
+-                            HorizontalAlignment="Center"
+-                            VerticalAlignment="Center">
+-                        <Border CornerRadius="12" ClipToBounds="True">
+-                            <Grid>
+-                                <StackPanel
+-                                    IsVisible="{Binding LiveViewImage, Converter={x:Static ObjectConverters.IsNull}}"
+-                                    HorizontalAlignment="Center"
+-                                    VerticalAlignment="Center"
+-                                    Spacing="8">
+-                                    <avalonia1:FluentIcon Icon="Desktop"
+-                                                          IconSize="Size32"
+-                                                          Foreground="{DynamicResource SukiLowText}" />
+-                                    <TextBlock
+-                                        Text="{markup:I18n {x:Static helper:LangKeys.ScreenshotPlaceholder}}"
+-                                        FontSize="13"
+-                                        FontWeight="SemiBold"
+-                                        Foreground="{DynamicResource SukiLowText}"
+-                                        HorizontalAlignment="Center" />
+-                                </StackPanel>
+-                                <Image
+-                                    Source="{Binding LiveViewImage}"
+-                                    IsVisible="{Binding LiveViewImage, Converter={x:Static ObjectConverters.IsNotNull}}"
+-                                    Stretch="Uniform"
+-                                    HorizontalAlignment="Center"
+-                                    VerticalAlignment="Center" />
+-                            </Grid>
+-                        </Border>
+-                    </Border>
+-
+-                    <Grid
+-                        Width="{Binding Bounds.Width, ElementName=LiveViewFrame}"
+-                        Height="{Binding Bounds.Height, ElementName=LiveViewFrame}"
+-                        VerticalAlignment="Center"
+-                        HorizontalAlignment="Center"
+-                        IsHitTestVisible="False"
+-                        RowDefinitions="Auto,*"
+-                        ColumnDefinitions="Auto,*">
+-
+-                        <Grid Grid.Row="0" Grid.Column="0"
+-                              Margin="8 8 0 0"
+-                              HorizontalAlignment="Left"
+-                              VerticalAlignment="Top">
+-                            <Grid.IsVisible>
+-                                <MultiBinding Converter="{x:Static converters:BooleanAndConverter.Instance}">
+-                                    <Binding Path="IsRunning" />
+-                                    <Binding Path="LiveViewImage"
+-                                             Converter="{x:Static ObjectConverters.IsNotNull}" />
+-                                </MultiBinding>
+-                            </Grid.IsVisible>
+-                            <Border Background="{DynamicResource SukiCardBackground}"
+-                                    BorderBrush="{DynamicResource SukiControlBorderBrush}"
+-                                    BorderThickness="1"
+-                                    CornerRadius="12"
+-                                    Opacity="0.66" />
+-                            <StackPanel Orientation="Horizontal" Spacing="6" Margin="8,4">
+-                                <Grid Width="16" Height="16" VerticalAlignment="Center">
+-                                    <Ellipse x:Name="PulseRing1"
+-                                             Width="8"
+-                                             Height="8"
+-                                             Fill="Transparent"
+-                                             Stroke="{DynamicResource SukiSuccessColor}"
+-                                             StrokeThickness="2"
+-                                             Opacity="0"
+-                                             HorizontalAlignment="Center"
+-                                             VerticalAlignment="Center"
+-                                             RenderTransformOrigin="50%,50%">
+-                                        <Ellipse.RenderTransform>
+-                                            <ScaleTransform ScaleX="1" ScaleY="1" />
+-                                        </Ellipse.RenderTransform>
+-                                    </Ellipse>
+-                                    <Ellipse x:Name="PulseRing2"
+-                                             Width="8"
+-                                             Height="8"
+-                                             Fill="Transparent"
+-                                             Stroke="{DynamicResource SukiSuccessColor}"
+-                                             StrokeThickness="2"
+-                                             Opacity="0"
+-                                             HorizontalAlignment="Center"
+-                                             VerticalAlignment="Center"
+-                                             RenderTransformOrigin="50%,50%">
+-                                        <Ellipse.RenderTransform>
+-                                            <ScaleTransform ScaleX="1" ScaleY="1" />
+-                                        </Ellipse.RenderTransform>
+-                                    </Ellipse>
+-                                    <Ellipse x:Name="LiveStatusDot"
+-                                             Width="8"
+-                                             Height="8"
+-                                             Fill="{DynamicResource SukiSuccessColor}"
+-                                             HorizontalAlignment="Center"
+-                                             VerticalAlignment="Center"
+-                                             RenderTransformOrigin="50%,50%">
+-                                        <Ellipse.RenderTransform>
+-                                            <ScaleTransform ScaleX="1" ScaleY="1" />
+-                                        </Ellipse.RenderTransform>
+-                                    </Ellipse>
+-                                </Grid>
+-                                <TextBlock Text="{markup:I18n {x:Static helper:LangKeys.Running}}"
+-                                           FontSize="11"
+-                                           Foreground="{DynamicResource SukiSuccessColor}"
+-                                           VerticalAlignment="Center" />
+-                            </StackPanel>
+-                        </Grid>
+-                        <Grid Grid.Row="0" Grid.Column="1"
+-                              HorizontalAlignment="Right" Margin="0 8 8 0"
+-                              VerticalAlignment="Top">
+-                            <Grid.IsVisible>
+-                                <MultiBinding Converter="{x:Static converters:BooleanAndConverter.Instance}">
+-                                    <Binding Path="CurrentTaskName"
+-                                             Converter="{x:Static StringConverters.IsNotNullOrEmpty}" />
+-                                    <Binding Path="LiveViewImage"
+-                                             Converter="{x:Static ObjectConverters.IsNotNull}" />
+-                                </MultiBinding>
+-                            </Grid.IsVisible>
+-                            <Border Background="{DynamicResource SukiCardBackground}"
+-                                    BorderBrush="{DynamicResource SukiControlBorderBrush}"
+-                                    BorderThickness="1"
+-                                    CornerRadius="12"
+-                                    Opacity="0.66" />
+-                            <StackPanel Orientation="Horizontal" Margin="8,4">
+-                                <TextBlock Text="{markup:I18n {x:Static helper:LangKeys.Task}}"
+-                                           FontSize="11"
+-                                           Foreground="{DynamicResource SukiText}" />
+-                                <TextBlock Text=": " FontSize="11" Foreground="{DynamicResource SukiText}" />
+-                                <TextBlock
+-                                    Text="{Binding CurrentTaskName}"
+-                                    FontSize="11"
+-                                    Foreground="{DynamicResource SukiText}" />
+-                            </StackPanel>
+-                        </Grid>
+-
+-                        <Grid Grid.Row="1" Grid.Column="0"
+-                              HorizontalAlignment="Left" Margin="8 0 0 8"
+-                              VerticalAlignment="Bottom"
+-                              IsVisible="{Binding LiveViewImage, Converter={x:Static ObjectConverters.IsNotNull}}">
+-                            <Border Background="{DynamicResource SukiCardBackground}"
+-                                    BorderBrush="{DynamicResource SukiControlBorderBrush}"
+-                                    BorderThickness="1"
+-                                    CornerRadius="12"
+-                                    Opacity="0.66" />
+-                            <TextBlock Margin="8,4"
+-                                       FontSize="11"
+-                                       Foreground="{DynamicResource SukiText}"
+-                                       Text="{Binding LiveViewFps, StringFormat='FPS: {0:F1}'}" />
+-
+-                        </Grid>
+-                    </Grid>
+-                </Grid>
+-            </dashboard:DashboardCard>
+-
++            <dashboard:DashboardCard x:Name="LiveViewCard" CardId="live" IsVisible="False" />
+             <dashboard:DashboardCard x:Name="LogCard"
+                                      CardId="log"
+                                      GridColumn="8"
+-                                     GridRow="4"
++                                     GridRow="0"
+                                      GridColumnSpan="4"
+-                                     GridRowSpan="4"
++                                     GridRowSpan="8"
+                                      ExpandedColumnSpan="4"
+-                                     ExpandedRowSpan="4">
++                                     ExpandedRowSpan="8">
+                 <dashboard:DashboardCard.TitleContent>
+                     <TextBlock FontSize="11"
+                                FontWeight="Bold"
+                                Foreground="{DynamicResource SukiLowText}"
+                                Margin="2,0,0,0"
+-                               Text="{markup:I18n {x:Static helper:LangKeys.LogRecord}}"
++                               Text="任务执行情况"
+                                VerticalAlignment="Center" />
+                 </dashboard:DashboardCard.TitleContent>
+                 <dashboard:DashboardCard.HeaderActions>
+                     <StackPanel Orientation="Horizontal"
+                                 ClipToBounds="False"
+                                 HorizontalAlignment="Right">
+-                        <Button Classes="BasicTight TaskQueueBasicTight"
+-                                Command="{Binding ExportCommand}"
+-                                IsEnabled="{Binding CurrentInstanceIdle, Source={x:Static helper:Instances.RootViewModel}}"
+-                                Padding="0"
+-                                Margin="3,-3,3,0"
+-                                ToolTip.Tip="{markup:I18n {x:Static helper:LangKeys.ExportLog}}"
+-                                VerticalAlignment="Center">
+-                            <avalonia1:FluentIcon Height="20"
+-                                                  Icon="FolderArrowRight"
+-                                                  IconSize="Size16"
+-                                                  VerticalAlignment="Center"
+-                                                  IconVariant="Regular" />
+-                        </Button>
+-                        <Button Classes="BasicTight TaskQueueBasicTight SyncButton"
+-                                Command="{Binding ClearCommand}"
++                        <Button Content="导出日志" Command="{Binding ExportCommand}"
+                                 IsEnabled="{Binding Idle, Source={x:Static helper:Instances.RootViewModel}}"
+-                                Margin="3,0,3,0"
+-                                Padding="0"
+-                                Width="24"
+-                                Height="24"
+-                                HorizontalContentAlignment="Center"
+-                                VerticalContentAlignment="Center"
+-                                ToolTip.Tip="{markup:I18n {x:Static helper:LangKeys.ButtonClear}}"
+-                                VerticalAlignment="Center">
+-
+-                            <Path Data="{StaticResource RefreshGeometry}"
+-                                  Width="16"
+-                                  Height="16"
+-                                  Stretch="Uniform"
+-                                  Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+-                        </Button>
++                                Padding="8,3" />
+                     </StackPanel>
+                 </dashboard:DashboardCard.HeaderActions>
+                 <ScrollViewer BorderBrush="LightGray"
+diff --git a/MFAAvalonia/Views/Pages/TaskQueueView.axaml.cs b/MFAAvalonia/Views/Pages/TaskQueueView.axaml.cs
+index fb1f3df..07cca3f 100644
+--- a/MFAAvalonia/Views/Pages/TaskQueueView.axaml.cs
++++ b/MFAAvalonia/Views/Pages/TaskQueueView.axaml.cs
+@@ -75,12 +75,8 @@ public partial class TaskQueueView : UserControl
+             return;
+         }
+ 
+-        var sideMenu = topLevel.GetVisualDescendants().OfType<SukiSideMenu>().FirstOrDefault();
+-        var settingsItem = sideMenu?.FooterMenuItems?.OfType<SukiSideMenuItem>().FirstOrDefault();
+-        if (settingsItem != null && sideMenu != null)
+-        {
+-            sideMenu.SelectedItem = settingsItem;
+-        }
++        topLevel.GetVisualDescendants().OfType<MFAAvalonia.Views.Mobile.RootViewContent>()
++            .FirstOrDefault()?.NavigateToSettings();
+ 
+         Dispatcher.UIThread.Post(() =>
+         {
+@@ -450,7 +446,7 @@ public partial class TaskQueueView : UserControl
+ 
+         // 保存 TaskItems 时过滤掉 resource option items（与 SaveConfiguration 保持一致）
+         instanceConfig.SetValue(ConfigurationKeys.TaskItems,
+-            vm.TaskItemViewModels.Where(m => !m.IsResourceOptionItem).Select(m => m.InterfaceItem));
++            vm.TaskItemViewModels.Where(m => !m.IsResourceOptionItem).Select(m => m.InterfaceItem).ToList());
+ 
+         // 同步更新 CurrentTasks：确保被删除任务的 key 保留在 CurrentTasks 中，
+         // 这样 SynchronizeTaskItems 的 deletedTaskKeys 计算（currentTaskSet - existingKeys）
+@@ -2497,7 +2493,7 @@ public partial class TaskQueueView : UserControl
+ 
+         // 保存普通任务项配置
+         instanceConfig.SetValue(ConfigurationKeys.TaskItems,
+-            vm.TaskItemViewModels.Where(m => !m.IsResourceOptionItem).Select(m => m.InterfaceItem));
++            vm.TaskItemViewModels.Where(m => !m.IsResourceOptionItem).Select(m => m.InterfaceItem).ToList());
+ 
+         // 保存资源选项配置
+         SaveResourceOptionConfiguration(vm);
+@@ -2865,7 +2861,7 @@ public partial class TaskQueueView : UserControl
+             return;
+         }
+ 
+-        LiveViewCard.IsVisible = vm.EnableLiveView;
++        LiveViewCard.IsVisible = false;
+     }
+ 
+     private void OnSetOptionRequested(DragItemViewModel item, bool value)
+diff --git a/MFAAvalonia/Views/UserControls/Dashboard/DashboardCard.axaml b/MFAAvalonia/Views/UserControls/Dashboard/DashboardCard.axaml
+index 3cff957..3b50871 100644
+--- a/MFAAvalonia/Views/UserControls/Dashboard/DashboardCard.axaml
++++ b/MFAAvalonia/Views/UserControls/Dashboard/DashboardCard.axaml
+@@ -220,7 +220,7 @@
+                                     </ScrollViewer>
+ 
+                                     <Button Grid.Column="2"
+-                                            x:Name="MaximizeButton"
++                                            x:Name="MaximizeButton" IsVisible="False"
+                                             Classes="BasicTight" Margin="4 4"
+                                             Foreground="{DynamicResource SukiPrimaryColor}"
+                                             CornerRadius="4" ClipToBounds="False"
+diff --git a/MFAAvalonia/Views/UserControls/Settings/VersionUpdateSettingsUserControl.axaml b/MFAAvalonia/Views/UserControls/Settings/VersionUpdateSettingsUserControl.axaml
+index 4d9210d..c554b8b 100644
+--- a/MFAAvalonia/Views/UserControls/Settings/VersionUpdateSettingsUserControl.axaml
++++ b/MFAAvalonia/Views/UserControls/Settings/VersionUpdateSettingsUserControl.axaml
+@@ -280,7 +280,7 @@
+                     <ToggleSwitch
+                         Classes="Switch"
+                         DockPanel.Dock="Right"
+-                        IsChecked="{Binding EnableAutoUpdateMFA}"
++                        IsVisible="False" IsChecked="{Binding EnableAutoUpdateMFA}"
+                         IsEnabled="{Binding Idle, Source={x:Static helper:Instances.RootViewModel}}"
+                         VerticalAlignment="Top" />
+                     <StackPanel HorizontalAlignment="Left" VerticalAlignment="Center">
+@@ -343,7 +343,7 @@
+                     <Button
+                         BorderBrush="Transparent"
+                         BorderThickness="0"
+-                        Command="{Binding UpdateMFACommand}"
++                        IsVisible="False" Command="{Binding UpdateMFACommand}"
+                         Content="{fluent:FluentIcon Icon=ArrowRepeatAll,
+                                                           IconSize=Size16}"
+                         IsEnabled="{calcBinding:Binding '!IsUpdating and Idle',
+diff --git a/MFAAvalonia/Views/Windows/RootView.axaml b/MFAAvalonia/Views/Windows/RootView.axaml
+index 67768fe..c85cf6a 100644
+--- a/MFAAvalonia/Views/Windows/RootView.axaml
++++ b/MFAAvalonia/Views/Windows/RootView.axaml
+@@ -5,10 +5,10 @@
+     BackgroundImage="{Binding BackgroundImage, Source={x:Static helper:Instances.GuiSettingsUserControlModel}}"
+     BackgroundImageOpacity="{Binding BackgroundImageOpacity, Source={x:Static helper:Instances.GuiSettingsUserControlModel}}"
+     IsVisible="{Binding IsWindowVisible}"
+-    MinHeight="360"
+-    MinWidth="700"
++    MinHeight="520"
++    MinWidth="850"
+     d:DesignHeight="450"
+-    d:DesignWidth="800" ShowTitle="False"
++    d:DesignWidth="800" ShowTitle="True" Title="MaaUma · Avalonia 试用版"
+     mc:Ignorable="d"
+     x:Class="MFAAvalonia.Views.Windows.RootView"
+     x:DataType="windows:RootViewModel"
+@@ -38,188 +38,6 @@
+             </Setter>
+         </Style>
+     </suki:SukiWindow.Styles>
+-    <suki:SukiWindow.NonClientAreaContent>
+-        <StackPanel Orientation="Horizontal" Spacing="5">
+-            <Button HorizontalAlignment="Left" VerticalContentAlignment="Center" VerticalAlignment="Center"
+-                    Classes="Basic" Cursor="Hand" Command="{Binding TryUpdateCommand}" IsHitTestVisible="True"
+-                    IsVisible="{Binding WindowUpdateInfo, Converter={x:Static avaConverters:StringConverters.IsNotNullOrEmpty}}">
+-                <TextBlock
+-                    VerticalAlignment="Center"
+-                    Text="{Binding WindowUpdateInfo}">
+-                    <TextBlock.Foreground>
+-                        <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%">
+-                            <GradientStop Color="#FF4285F4" Offset="0.0" />
+-                            <GradientStop Color="#FFEA4335" Offset="1.0" />
+-                        </LinearGradientBrush>
+-                    </TextBlock.Foreground>
+-                    <TextBlock.Styles>
+-                        <Style Selector="TextBlock">
+-                            <Style.Animations>
+-                                <!-- 总时长4秒，无限循环，与WPF的4个1秒动画段对应 -->
+-                                <Animation Duration="0:0:2" IterationCount="INFINITE" FillMode="Forward">
+-                                    <!-- 关键帧1：0%（0秒）→ 主色：蓝色(#FF4285F4)，流动渐变从蓝到红 -->
+-                                    <KeyFrame Cue="0%">
+-                                        <KeyFrame.Setters>
+-                                            <Setter Property="Foreground">
+-                                                <Setter.Value>
+-                                                    <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%">
+-                                                        <GradientStop Color="#FF4285F4" Offset="0.0" />
+-                                                        <GradientStop Color="#FFEA4335" Offset="1.0" />
+-                                                    </LinearGradientBrush>
+-                                                </Setter.Value>
+-                                            </Setter>
+-                                        </KeyFrame.Setters>
+-                                    </KeyFrame>
+-
+-                                    <!-- 关键帧2：25%（1秒）→ 主色：红色(#FFEA4335)，流动渐变从红到黄 -->
+-                                    <KeyFrame Cue="25%">
+-                                        <KeyFrame.Setters>
+-                                            <Setter Property="Foreground">
+-                                                <Setter.Value>
+-                                                    <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%">
+-                                                        <GradientStop Color="#FFEA4335" Offset="0.0" />
+-                                                        <GradientStop Color="#FFFBBC05" Offset="1.0" />
+-                                                    </LinearGradientBrush>
+-                                                </Setter.Value>
+-                                            </Setter>
+-                                        </KeyFrame.Setters>
+-                                    </KeyFrame>
+-
+-                                    <!-- 关键帧3：50%（2秒）→ 主色：黄色(#FFFBBC05)，流动渐变从黄到绿 -->
+-                                    <KeyFrame Cue="50%">
+-                                        <KeyFrame.Setters>
+-                                            <Setter Property="Foreground">
+-                                                <Setter.Value>
+-                                                    <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%">
+-                                                        <GradientStop Color="#FFFBBC05" Offset="0.0" />
+-                                                        <GradientStop Color="#FF34A853" Offset="1.0" />
+-                                                    </LinearGradientBrush>
+-                                                </Setter.Value>
+-                                            </Setter>
+-                                        </KeyFrame.Setters>
+-                                    </KeyFrame>
+-
+-                                    <!-- 关键帧4：75%（3秒）→ 主色：绿色(#FF34A853)，流动渐变从绿到蓝 -->
+-                                    <KeyFrame Cue="75%">
+-                                        <KeyFrame.Setters>
+-                                            <Setter Property="Foreground">
+-                                                <Setter.Value>
+-                                                    <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%">
+-                                                        <GradientStop Color="#FF34A853" Offset="0.0" />
+-                                                        <GradientStop Color="#FF4285F4" Offset="1.0" />
+-                                                    </LinearGradientBrush>
+-                                                </Setter.Value>
+-                                            </Setter>
+-                                        </KeyFrame.Setters>
+-                                    </KeyFrame>
+-                                    <KeyFrame Cue="100%">
+-                                        <KeyFrame.Setters>
+-                                            <Setter Property="Foreground">
+-                                                <Setter.Value>
+-                                                    <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%">
+-                                                        <GradientStop Color="#FF4285F4" Offset="0.0" />
+-                                                        <GradientStop Color="#FFEA4335" Offset="1.0" />
+-                                                    </LinearGradientBrush>
+-                                                </Setter.Value>
+-                                            </Setter>
+-                                        </KeyFrame.Setters>
+-                                    </KeyFrame>
+-                                </Animation>
+-                            </Style.Animations>
+-                        </Style>
+-                    </TextBlock.Styles>
+-                </TextBlock>
+-            </Button>
+-            <TextBlock VerticalAlignment="Center" IsVisible="{Binding IsDebugMode}"
+-                       FontSize="13" Text="{markup:I18n {x:Static helper:LangKeys.DebugMode}}"
+-                       Foreground="{DynamicResource SukiPrimaryColor}" IsHitTestVisible="False"
+-                       FontWeight="Bold">
+-            </TextBlock>
+-            <!-- <TextBlock VerticalAlignment="Center" -->
+-            <!--            FontSize="13" -->
+-            <!--            FontWeight="Bold"> -->
+-            <!--     <TextBlock.Text> -->
+-            <!--         <MultiBinding Converter="{converters:TitleConverter}" Mode="OneWay"> -->
+-            <!--             <Binding Path="CustomTitle" /> -->
+-            <!--             <Binding Path="IsCustomTitleVisible" /> -->
+-            <!--             <markup:I18nBinding> -->
+-            <!--                 <x:Arguments> -->
+-            <!--                     <x:Static Member="helper:LangKeys.AppTitle" /> -->
+-            <!--                 </x:Arguments> -->
+-            <!--             </markup:I18nBinding> -->
+-            <!--             <Binding Path="Version" /> -->
+-            <!--             <Binding Path="ResourceName" /> -->
+-            <!--             <Binding Path="ResourceVersion" /> -->
+-            <!--             <Binding Path="IsResourceNameVisible" /> -->
+-            <!--         </MultiBinding> -->
+-            <!--     </TextBlock.Text> -->
+-            <!-- </TextBlock> -->
+-            <TextBlock VerticalAlignment="Center" IsVisible="{Binding IsCustomTitleVisible}" IsHitTestVisible="False"
+-                       FontSize="13" Text="{Binding CustomTitle}"
+-                       FontWeight="Bold">
+-
+-                <!-- <TextBlock.Text> -->
+-                <!--     <MultiBinding Converter="{converters:TitleConverter}" Mode="OneWay"> -->
+-                <!--         <Binding Path="CustomTitle" /> -->
+-                <!--         <Binding Path="IsCustomTitleVisible" /> -->
+-                <!--         <markup:I18nBinding> -->
+-                <!--             <x:Arguments> -->
+-                <!--                 <x:Static Member="helper:LangKeys.AppTitle" /> -->
+-                <!--             </x:Arguments> -->
+-                <!--         </markup:I18nBinding> -->
+-                <!--         <Binding Path="Version" /> -->
+-                <!--         <Binding Path="ResourceName" /> -->
+-                <!--         <Binding Path="ResourceVersion" /> -->
+-                <!--         <Binding Path="IsResourceNameVisible" /> -->
+-                <!--     </MultiBinding> -->
+-                <!-- </TextBlock.Text> -->
+-            </TextBlock>
+-            <TextBlock VerticalAlignment="Center" IsVisible="{calcBinding:Binding '!IsCustomTitleVisible' }"
+-                       FontSize="13" Text="{markup:I18n {x:Static helper:LangKeys.AppTitle}}" IsHitTestVisible="False"
+-                       FontWeight="Bold" />
+-
+-            <TextBlock VerticalAlignment="Center" Margin="5 0 0 0" IsVisible="{Binding IsResourceNameVisible}"
+-                       Foreground="{DynamicResource SukiLowText}" IsHitTestVisible="False"
+-                       FontSize="13" Text="{Binding ResourceName}" />
+-            <TextBlock VerticalAlignment="Center" Margin="1 0 0 0" IsVisible="{Binding IsResourceNameVisible}"
+-                       Foreground="{DynamicResource SukiLowText}" IsHitTestVisible="False"
+-                       FontSize="13" Text="{Binding ResourceVersion}" />
+-        </StackPanel>
+-    </suki:SukiWindow.NonClientAreaContent>
+-    <suki:SukiWindow.Title>
+-        <MultiBinding Converter="{converters:TitleConverter}" Mode="OneWay">
+-            <Binding Path="CustomTitle" />
+-            <Binding Path="IsCustomTitleVisible" />
+-            <markup:I18nBinding>
+-                <x:Arguments>
+-                    <x:Static Member="helper:LangKeys.AppTitle" />
+-                </x:Arguments>
+-            </markup:I18nBinding>
+-            <Binding Path="Version" />
+-            <Binding Path="ResourceName" />
+-            <Binding Path="ResourceVersion" />
+-            <Binding Path="IsResourceNameVisible" />
+-        </MultiBinding>
+-    </suki:SukiWindow.Title>
+-    <suki:SukiWindow.RightWindowTitleBarControls>
+-        <ToggleButton
+-            Classes="SP Basic Round"
+-            IsChecked="{Binding Topmost,RelativeSource={RelativeSource AncestorType={x:Type suki:SukiWindow}}, Mode=TwoWay}"
+-            x:Name="btnPin">
+-            <ToggleButton.RenderTransform>
+-                <TranslateTransform X="-5" />
+-            </ToggleButton.RenderTransform>
+-            <PathIcon Data="{x:Static suki:Icons.Pin}" Width="16" Height="16"></PathIcon>
+-        </ToggleButton>
+-    </suki:SukiWindow.RightWindowTitleBarControls>
+-    <suki:SukiWindow.LogoContent>
+-        <Image
+-            Height="25"
+-            Source="{x:Static helper:IconHelper.Icon}"
+-            Stretch="Uniform"
+-            Width="28" />
+-
+-    </suki:SukiWindow.LogoContent>
+     <Design.DataContext>
+         <windows:RootViewModel />
+     </Design.DataContext>

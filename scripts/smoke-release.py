@@ -8,14 +8,14 @@ import subprocess
 import sys
 
 
-def main(root):
+def main(root, launcher="Start MaaUma.cmd"):
     app = root / "MFAAvalonia.exe"
     python = root / "python" / "python.exe"
     dotnet = root / "dotnet"
     native = root / "runtimes" / "win-x64" / "native"
     data = json.loads((root / "interface.json").read_text(encoding="utf-8"))
     agent = data["agent"]
-    assert app.is_file() and (root / "Start MaaUma.cmd").is_file()
+    assert app.is_file() and (root / launcher).is_file()
     assert Path(sys.executable).resolve() == python.resolve()
     assert (root / agent["child_exec"]).resolve() == python.resolve()
     assert not (root / "agent" / ".venv").exists()
@@ -70,4 +70,4 @@ def main(root):
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]).resolve())
+    main(Path(sys.argv[1]).resolve(), *sys.argv[2:])
