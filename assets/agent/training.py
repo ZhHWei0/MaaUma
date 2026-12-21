@@ -2,9 +2,12 @@
 
 import json
 import logging
+import re
 import time
 import unicodedata
 from pathlib import Path
+
+import numpy as np
 
 from maa.agent.agent_server import AgentServer
 from maa.context import Context
@@ -31,6 +34,207 @@ def spaced_pattern(text):
 
 def normalize(text):
     return "".join(unicodedata.normalize("NFKC", text).split())
+
+
+def match_trained_card(results, cards):
+    def key(text):
+        return "".join(c for c in unicodedata.normalize("NFKD", text.casefold()) if c.isalnum())
+
+    # Only use the two lines beside the portrait, excluding the header and stars.
+    lines = sorted((i for i in results if i.box[0] >= 145 and i.box[1] >= 285),
+                   key=lambda i: (i.box[1], i.box[0]))
+    for line in reversed(lines):
+        name = key(line.text)
+        candidates = [card for card in cards if key(card.partition("[")[0]) == name]
+        if len(candidates) == 1:
+            return candidates[0]
+        if candidates:
+            title = key("".join(i.text for i in sorted(lines, key=lambda i: i.box[0])
+                                if i.box[1] < line.box[1] - 10))
+            matches = [card for card in candidates if key(card.partition("[")[2]) == title]
+            return matches[0] if len(matches) == 1 else None
+    return None
+
+
+@AgentServer.custom_action("TrainingReadResult")
+class TrainingReadResult(CustomAction):
+    def run(self, context: Context, argv: CustomAction.RunArg) -> bool:
+        cards = json.loads((AGENT_PATH / "training_aptitudes.json").read_text(encoding="utf-8"))["characters"]
+        results = argv.reco_detail.filtered_results
+        card = match_trained_card(results, cards)
+        if not card:
+            LOG.warning("无法确定本次养成马娘：%s", [i.text for i in results])
+            return False
+        LOG.info("本次养成马娘：%s", card)
+        return context.override_pipeline({argv.node_name: {"attach": {"character": card}}})
+
+
+def skill_allowed(text, allowed):
+    text = normalize(text)
+    for tag in re.split(r"[<〈《＜]|战术[:：]?|距离[:：]", text)[1:]:
+        tag = re.split(r"[>〉》]", tag)[0]
+        if not tag:
+            continue
+        limits = set(re.findall("短距离|中距离|长距离|英里|领跑|跟前|居中|后追", tag))
+        if not limits.intersection(allowed):
+            return False
+    return True
+
+
+def skill_number(lines):
+    values = [normalize(i.text).replace(",", "") for i in lines]
+    numbers = [int(v) for v in values if v.isdecimal()]
+    return numbers[0] if len(numbers) == 1 else None
+
+
+def gold_skills(image, lines, buttons, allowed, points):
+    # Coordinates are for the 720-wide controller screenshot. Anchor each row
+    # on its own plus; partial descriptions must wait until after scrolling.
+    for button in sorted(buttons, key=lambda b: b.box[1]):
+        x, y, w, h = button.box
+        cy = y + h // 2
+        if not 476 + 74 <= cy <= 1032 - 80:
+            continue
+        row = sorted((i for i in lines if abs(i.box[1] + i.box[3] // 2 - cy) < 82),
+                     key=lambda i: (i.box[1], i.box[0]))
+        if any("已获得" in normalize(i.text) for i in row):
+            continue
+        if image[y:y+h, x:x+w, 1].mean() < 145:
+            continue
+        # Keep the price box left of the plus, excluding the discount above it.
+        cost = skill_number(i for i in row if x - 95 <= i.box[0] < x
+                            and abs(i.box[1] + i.box[3] // 2 - cy) <= 18)
+        if cost is None or cost > points:
+            continue
+        title = [i.text for i in row if 123 <= i.box[0] < 485 and i.box[1] < cy - 35]
+        desc = [i.text for i in row if 123 <= i.box[0] < 485 and i.box[1] >= cy - 35]
+        if not title or not desc or not skill_allowed("".join(desc), allowed):
+            continue
+        # Gold backgrounds vary in artwork but share a bright orange palette (BGR).
+        b, g, r = image[cy-30:cy+36, 53:118].transpose(2, 0, 1)
+        if ((r > 235) & (g > 112) & (g < 232) & (b < 108)).mean() >= 0.32:
+            yield normalize("".join(title)), tuple(button.box), cost
+
+
+@AgentServer.custom_action("TrainingGoldSkills")
+class TrainingGoldSkills(CustomAction):
+    def run(self, context: Context, argv: CustomAction.RunArg) -> bool:
+        node = context.get_node_data("自动养成_识别本次养成马娘") or {}
+        name = node.get("attach", {}).get("character")
+        cards = json.loads((AGENT_PATH / "training_aptitudes.json").read_text(encoding="utf-8"))["characters"]
+        if name not in cards:
+            LOG.error("缺少本次养成马娘，停止选择技能")
+            return False
+        allowed = {key for field in ("distance", "running_style")
+                   for key, grade in cards[name][field].items() if grade == "A"}
+        deadline = time.monotonic() + json.loads(argv.custom_action_param)["timeout_ms"] / 1000
+        attempts = {}
+        points = None
+        misses = 0
+        previous = None
+        unchanged = 0
+        while not context.tasker.stopping and time.monotonic() < deadline:
+            job = context.tasker.controller.post_screencap().wait()
+            if not job.succeeded or context.tasker.stopping:
+                return False
+            image = job.get()
+            if points is None:
+                balance = context.run_recognition("自动养成_剩余技能点", image)
+                points = skill_number(balance.filtered_results) if balance and balance.hit else None
+                if points is None:
+                    misses += 1
+                    if misses >= 3:
+                        LOG.warning("无法读取剩余技能点，停止选择技能")
+                        return False
+                    time.sleep(0.4)
+                    continue
+                misses = 0
+                LOG.info("当前剩余技能点：%d", points)
+                if points <= 10:
+                    return True
+            text = context.run_recognition("自动养成_技能列表", image)
+            if not text or not text.hit:
+                time.sleep(0.4)
+                continue
+            plus = context.run_recognition("自动养成_技能加号", image)
+            buttons = plus.filtered_results if plus and plus.hit else []
+            if context.tasker.stopping or time.monotonic() >= deadline:
+                break
+            for title, box, cost in gold_skills(image, text.filtered_results, buttons, allowed, points):
+                if attempts.get(title, 0) >= 3:
+                    continue
+                attempts[title] = attempts.get(title, 0) + 1
+                LOG.info("选择金技能：%s %s 第%d次，所需%d，剩余%d", name, title, attempts[title], cost, points)
+                result = context.run_action("自动养成_技能加号", box=box)
+                points = None
+                previous, unchanged = None, 0
+                break
+            else:
+                page = image[476:1032:3, 45:490:3].astype(np.int16)
+                unchanged = unchanged + 1 if previous is not None and np.abs(page - previous).mean() < 2 else 0
+                if unchanged >= 2:
+                    return True
+                previous = page
+                result = context.run_action("自动养成_滑动技能")
+            if not result or not result.success:
+                return False
+        return False
+
+
+def evolution_targets(image, arrows):
+    # Each original skill has one arrow strip, even when it offers two branches.
+    for arrow in sorted(arrows, key=lambda item: item.box[1]):
+        _, top, _, height = arrow.box
+        y = top + height // 2 + 114
+        if y + 15 >= 1040:
+            continue
+        # Sample the gradient away from the icon, text and info button.
+        b, g, r = image[y-15:y+15, 525:610].astype(np.int16).transpose(2, 0, 1)
+        pink = (r >= 225) & (r - b >= 10) & (b - g >= 15)
+        if pink.mean() >= 0.60:
+            yield (340, y, 1, 1)
+
+
+@AgentServer.custom_action("TrainingEvolveSkills")
+class TrainingEvolveSkills(CustomAction):
+    def run(self, context: Context, argv: CustomAction.RunArg) -> bool:
+        previous = None
+        deadline = time.monotonic() + 30
+        while not context.tasker.stopping and time.monotonic() < deadline:
+            job = context.tasker.controller.post_screencap().wait()
+            if not job.succeeded or context.tasker.stopping:
+                return False
+            image = job.get()
+            # Disabled 确定 still passes OCR, but its green background is much darker.
+            if image[1160:1200, 399:460, 1].mean() > 165:
+                return True
+            title = context.run_recognition("自动养成_技能进化选择", image)
+            if not title or not title.hit:
+                return False
+            match = context.run_recognition("自动养成_进化箭头", image)
+            arrows = match.filtered_results if match and match.hit else []
+            for box in evolution_targets(image, arrows):
+                if context.tasker.stopping:
+                    return False
+                result = context.run_action("自动养成_点击进化卡片", box=box)
+                if not result or not result.success:
+                    return False
+            if arrows:
+                job = context.tasker.controller.post_screencap().wait()
+                if not job.succeeded or context.tasker.stopping:
+                    return False
+                image = job.get()
+                if image[1160:1200, 399:460, 1].mean() > 165:
+                    return True
+            page = image[105:1040:4, 110:655:4].astype(np.int16)
+            if previous is not None and np.abs(page - previous).mean() < 2:
+                LOG.warning("进化列表未移动，确定仍未亮起，停止操作")
+                return False
+            previous = page
+            result = context.run_action("自动养成_滑动进化列表")
+            if not result or not result.success:
+                return False
+        return False
 
 
 @AgentServer.custom_action("TrainingEnablePlan")

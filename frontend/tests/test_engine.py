@@ -24,12 +24,13 @@ class CatalogueTests(unittest.TestCase):
             self.assertEqual(entry, task["entry"])
             self.assertIsInstance(overrides, list)
 
-    def test_inactive_children_are_ignored(self):
-        disabled = self.resolve("自动养成", {"开启自动养成": "No", "自动养成马娘": "invalid"})
-        self.assertEqual(disabled, self.resolve("自动养成"))
-        enabled = self.resolve("自动养成", {"开启自动养成": "Yes"})
-        self.assertTrue(any("自动养成_马娘配置" in patch for patch in enabled))
-        self.assertFalse(any("自动养成_马娘配置" in patch for patch in disabled))
+    def test_training_tasks_are_independent(self):
+        claim = self.resolve("领取养成", {"自动养成马娘": "invalid"})
+        start = self.resolve("开启自动养成")
+        self.assertTrue(any("自动养成_马娘配置" in patch for patch in start))
+        self.assertFalse(any("自动养成_马娘配置" in patch for patch in claim))
+        self.assertFalse(any("自动养成_养成结束" in patch for patch in start))
+        self.assertEqual(claim[0]["自动养成_养成结束"]["next"], ["自动养成_点击前往养成"])
 
     def test_club_branches_do_not_mix(self):
         shoes = self.resolve("社团签到", {"捐赠请求类别": "跑鞋"})
@@ -41,10 +42,10 @@ class CatalogueTests(unittest.TestCase):
         self.assertEqual(overrides[0], self.tasks["临时测试：传奇赛事选卡"]["pipeline_override"])
 
     def test_training_deck(self):
-        values = {"开启自动养成": "Yes", "自定义卡组名称": "英里[1]+"}
+        values = {"自定义卡组名称": "英里[1]+"}
         def deck():
             return next(p["自动养成_查找卡组"]["attach"]["deck"]
-                        for p in self.resolve("自动养成", values) if "自动养成_查找卡组" in p)
+                        for p in self.resolve("开启自动养成", values) if "自动养成_查找卡组" in p)
         self.assertEqual(deck(), "卡组10")
         values["使用卡组"] = "自定义"
         self.assertEqual(deck(), "英里[1]+")

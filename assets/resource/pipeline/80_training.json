@@ -1,9 +1,11 @@
 {
-  "自动养成": {
-    "next": ["自动养成_养成分支"]
+  "领取养成": {
+    "next": ["自动养成_返回主页"],
+    "timeout": 120000,
+    "on_error": ["[JumpBack]通用_超时后点击固定位置"]
   },
-  "自动养成_养成分支": {
-    "next": ["自动养成_领取分支"]
+  "开启自动养成": {
+    "next": ["自动养成_马娘配置"]
   },
   "自动养成_马娘配置": {
     "attach": {"character": ""},
@@ -26,7 +28,172 @@
     "recognition": {"type": "And", "param": {"all_of": ["领取奖励_点击奖励箱"]}},
     "action": {"type": "Click", "param": {"target_offset": [0, 150, 0, 0]}},
     "post_delay": 1000,
-    "next": ["自动养成_识别所选剧本", "自动养成_翻到下一剧本"]
+    "next": ["自动养成_前往养成"],
+    "timeout": 2000,
+    "on_error": ["自动养成_无已有养成"]
+  },
+  "自动养成_无已有养成": {
+    "next": []
+  },
+  "自动养成_前往养成": {
+    "recognition": {"type": "OCR", "param": {"expected": ["前\\s*往\\s*养\\s*成"], "roi": [17, 775, 669, 113]}},
+    "next": ["自动养成_养成结束"],
+    "timeout": 2000,
+    "on_error": ["自动养成_取消已有养成弹窗"]
+  },
+  "自动养成_养成结束": {
+    "recognition": {"type": "OCR", "param": {"expected": ["养\\s*成\\s*结\\s*束"], "roi": [52, 678, 215, 86]}},
+    "next": ["自动养成_取消已有养成弹窗"]
+  },
+  "自动养成_点击前往养成": {
+    "recognition": {"type": "And", "param": {"all_of": ["自动养成_前往养成"]}},
+    "action": {"type": "Click"},
+    "post_delay": 1000,
+    "next": ["自动养成_识别本次养成马娘"],
+    "timeout": 15000
+  },
+  "自动养成_识别本次养成马娘": {
+    "recognition": {"type": "OCR", "param": {"roi": [5, 235, 452, 212]}},
+    "action": {"type": "Custom", "param": {"custom_action": "TrainingReadResult"}},
+    "next": ["自动养成_确认养成结果"],
+    "on_error": ["自动养成_重读养成结果"]
+  },
+  "自动养成_重读养成结果": {
+    "max_hit": 2,
+    "post_delay": 500,
+    "next": ["自动养成_识别本次养成马娘"],
+    "timeout": 5000
+  },
+  "自动养成_确认养成结果": {
+    "recognition": {"type": "OCR", "param": {"expected": ["确\\s*定"], "roi": [207, 1133, 297, 93]}},
+    "action": {"type": "Click"},
+    "post_delay": 700,
+    "next": ["自动养成_打开技能"]
+  },
+  "自动养成_打开技能": {
+    "recognition": {"type": "OCR", "param": {"expected": ["技\\s*能"], "roi": [94, 1002, 226, 105]}},
+    "action": {"type": "Click"},
+    "post_delay": 1000,
+    "next": ["自动养成_选择金技能"]
+  },
+  "自动养成_剩余技能点": {
+    "recognition": {"type": "OCR", "param": {"roi": [278, 399, 405, 46]}}
+  },
+  "自动养成_技能列表": {
+    "recognition": {"type": "OCR", "param": {"roi": [16, 476, 681, 556]}}
+  },
+  "自动养成_技能加号": {
+    "recognition": {"type": "TemplateMatch", "param": {
+      "template": ["自动养成/技能加号.png"], "roi": [612, 476, 85, 556], "threshold": 0.82
+    }},
+    "action": {"type": "Click"},
+    "post_delay": 550
+  },
+  "自动养成_滑动技能": {
+    "action": {"type": "Swipe", "param": {"begin": [342, 926], "end": [342, 553], "duration": 200, "end_hold": 400}},
+    "post_delay": 400
+  },
+  "自动养成_选择金技能": {
+    "action": {"type": "Custom", "param": {"custom_action": "TrainingGoldSkills", "custom_action_param": {"timeout_ms": 120000}}},
+    "next": ["自动养成_确认技能选择"]
+  },
+  "自动养成_确认技能选择": {
+    "recognition": {"type": "OCR", "param": {"expected": ["确\\s*定"], "roi": [223, 1047, 277, 75]}},
+    "action": {"type": "Click"},
+    "next": ["自动养成_技能获取"]
+  },
+  "自动养成_技能获取": {
+    "recognition": {"type": "OCR", "param": {"expected": ["技\\s*能\\s*获\\s*取"], "roi": [372, 1143, 284, 81]}},
+    "action": {"type": "Click"},
+    "next": ["自动养成_关闭技能获取"]
+  },
+  "自动养成_关闭技能获取": {
+    "recognition": {"type": "OCR", "param": {"expected": ["关\\s*闭"], "roi": [215, 796, 281, 73]}},
+    "action": {"type": "Click"},
+    "next": ["自动养成_返回养成结果"]
+  },
+  "自动养成_返回养成结果": {
+    "recognition": {"type": "OCR", "param": {"expected": ["返\\s*回"], "roi": [0, 1122, 135, 100]}},
+    "action": {"type": "Click"},
+    "next": ["自动养成_点击养成结束"]
+  },
+  "自动养成_点击养成结束": {
+    "recognition": {"type": "OCR", "param": {"expected": ["养\\s*成\\s*结\\s*束"], "roi": [408, 1032, 177, 92]}},
+    "action": {"type": "Click"},
+    "next": ["自动养成_点击完成"]
+  },
+  "自动养成_点击完成": {
+    "recognition": {"type": "OCR", "param": {"expected": ["完\\s*成"], "roi": [374, 880, 282, 76]}},
+    "action": {"type": "Click"},
+    "post_delay": 700,
+    "next": ["自动养成_技能进化选择"],
+    "timeout": 3000,
+    "on_error": ["自动养成_无技能进化"]
+  },
+  "自动养成_无技能进化": {"next": ["自动养成_结果下一页"]},
+  "自动养成_技能进化选择": {
+    "recognition": {"type": "OCR", "param": {"expected": ["技\\s*能\\s*进\\s*化\\s*选\\s*择"], "roi": [230, 32, 260, 62]}},
+    "action": {"type": "Custom", "param": {"custom_action": "TrainingEvolveSkills"}},
+    "next": ["自动养成_确认技能进化"]
+  },
+  "自动养成_进化箭头": {
+    "recognition": {"type": "TemplateMatch", "param": {"template": ["自动养成/进化箭头.png"], "roi": [210, 105, 300, 935], "threshold": 0.82}}
+  },
+  "自动养成_点击进化卡片": {
+    "action": {"type": "Click"},
+    "post_delay": 500
+  },
+  "自动养成_滑动进化列表": {
+    "action": {"type": "Swipe", "param": {"begin": [342, 926], "end": [342, 553], "duration": 200, "end_hold": 400}},
+    "post_delay": 400
+  },
+  "自动养成_确认技能进化": {
+    "recognition": {"type": "OCR", "param": {"expected": ["确\\s*定"], "roi": [374, 1137, 293, 90]}},
+    "action": {"type": "Click"},
+    "repeat": 2,
+    "repeat_delay": 3000,
+    "next": ["自动养成_结果下一页"]
+  },
+  "自动养成_结果下一页": {
+    "recognition": {"type": "OCR", "param": {"expected": ["下\\s*一\\s*页"], "roi": [220, 1142, 280, 71]}},
+    "action": {"type": "Click"},
+    "next": ["自动养成_确定因子"]
+  },
+  "自动养成_确定因子": {
+    "recognition": {"type": "OCR", "param": {"expected": ["确\\s*定\\s*因\\s*子"], "roi": [367, 1142, 287, 73]}},
+    "action": {"type": "Click"},
+    "next": ["自动养成_因子二次确定"]
+  },
+  "自动养成_因子二次确定": {
+    "recognition": {"type": "OCR", "param": {"expected": ["^\\s*确\\s*定\\s*$"], "roi": [367, 1142, 287, 73]}},
+    "action": {"type": "Click"},
+    "next": ["自动养成_关闭因子结果"]
+  },
+  "自动养成_关闭因子结果": {
+    "recognition": {"type": "OCR", "param": {"expected": ["关\\s*闭"], "roi": [220, 1142, 280, 71]}},
+    "action": {"type": "Click"},
+    "next": ["自动养成_领取后继续"]
+  },
+  "自动养成_领取后继续": {
+    "recognition": {"type": "OCR", "param": {"expected": ["继\\s*续"], "roi": [220, 1072, 280, 79]}},
+    "action": {"type": "Click"},
+    "next": ["自动养成_前往主页", "自动养成_结算翻页"]
+  },
+  "自动养成_结算翻页": {
+    "recognition": {"type": "OCR", "param": {"expected": ["下\\s*一\\s*页|关\\s*闭|继\\s*续"], "roi": [216, 1144, 284, 71]}},
+    "action": {"type": "Click"},
+    "post_delay": 700,
+    "next": ["自动养成_前往主页", "自动养成_结算翻页"]
+  },
+  "自动养成_前往主页": {
+    "recognition": {"type": "OCR", "param": {"expected": ["前\\s*往\\s*主\\s*页"], "roi": [56, 792, 284, 87]}},
+    "action": {"type": "Click"},
+    "next": []
+  },
+  "自动养成_取消已有养成弹窗": {
+    "recognition": {"type": "OCR", "param": {"expected": ["取\\s*消"], "roi": [17, 775, 669, 113]}},
+    "action": {"type": "Click"},
+    "next": []
   },
   "自动养成_识别所选剧本": {
     "recognition": {"type": "OCR", "param": {"expected": ["U\\s*R\\s*A\\s*总\\s*决\\s*赛"], "roi": [0, 851, 720, 152]}},
@@ -331,13 +498,6 @@
   "自动养成_自主训练养成开始": {
     "recognition": {"type": "OCR", "param": {"expected": ["自\\s*主\\s*训\\s*练\\s*养\\s*成\\s*开\\s*始"], "roi": [373, 1138, 288, 89]}},
     "action": {"type": "Click"},
-    "next": ["自动养成_领取分支"]
-  },
-  "自动养成_领取分支": {
-    "next": []
-  },
-  "自动养成_领取待接入": {
-    "focus": {"Node.Action.Succeeded": "领取养成尚未接入，本次不会操作游戏。"},
     "next": []
   }
 }

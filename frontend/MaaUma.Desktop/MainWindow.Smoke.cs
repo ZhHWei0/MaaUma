@@ -14,16 +14,16 @@ public partial class MainWindow
         smokeCheck = true;
         void Require(bool value, string message) { if (!value) throw new InvalidOperationException(message); }
 
-        string[] defaultOrder = ["进入主界面", "社团签到", "团队竞技场", "日常赛事安排", "限时售卖购买", "自动养成", "领取奖励"];
+        string[] defaultOrder = ["进入主界面", "社团签到", "日常赛事安排", "团队竞技场", "限时售卖购买", "领取养成", "领取奖励", "开启自动养成"];
         Require(tasks.Select(t => t.Name).SequenceEqual(defaultOrder) && TaskRows.Children.Count == defaultOrder.Length,
             "The fresh preview must show only the seven regular tasks in default order.");
         var legacy = new Preferences { Order = ["领取奖励", "临时测试：传奇赛事选卡", "进入主界面"],
             Enabled = ["领取奖励", "临时测试：传奇赛事选卡"] };
         var restored = ResolveVisibleTasks(project.Task, legacy).Select(t => t.Name);
-        Require(restored.SequenceEqual(defaultOrder.TakeLast(1).Concat(defaultOrder.SkipLast(1))) && legacy.Enabled.SetEquals(["领取奖励"]),
+        Require(restored.SequenceEqual(defaultOrder.Where(n => n != "领取奖励").Prepend("领取奖励")) && legacy.Enabled.SetEquals(["领取奖励"]),
             "A saved custom order and checks must be preserved without restoring the hidden task.");
 
-        var task = tasks.First(t => t.Name == "自动养成");
+        var task = tasks.First(t => t.Name == "开启自动养成");
         preferences.Enabled.Clear();
         RenderTasks();
         var row = ((Border)TaskRows.Children[tasks.IndexOf(task)]).Child as Grid;
@@ -31,11 +31,7 @@ public partial class MainWindow
         gear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Require(current == task && preferences.Enabled.Count == 0, "Task settings must not enable the task.");
         var values = preferences.Options[task.Name];
-        values["开启自动养成"] = "No";
-        RenderOptions();
-        Require(!TaskOptions.Children.OfType<StackPanel>().Any(panel => Equals(panel.Tag, "自动养成马娘")), "Inactive options must be hidden.");
-        ChangeOption("开启自动养成", "Yes", values, false);
-        Require(TaskOptions.Children.OfType<StackPanel>().Any(panel => Equals(panel.Tag, "自动养成马娘")), "Active nested option must be visible.");
+        Require(TaskOptions.Children.OfType<StackPanel>().Any(panel => Equals(panel.Tag, "自动养成马娘")), "Training options must be visible immediately.");
         TaskChoiceList InlineChoice(string key) => TaskOptions.Children.OfType<StackPanel>()
             .Single(panel => Equals(panel.Tag, key)).Children.OfType<TaskChoiceList>().Single();
         var horse = InlineChoice("自动养成马娘");
@@ -59,7 +55,7 @@ public partial class MainWindow
         SelectAllTasks(this, new RoutedEventArgs());
         Require(preferences.Enabled.SetEquals(defaultOrder), "Bulk selection must select only the visible tasks.");
         ClearTasks(this, new RoutedEventArgs());
-        preferences.Enabled.UnionWith(new[] { "进入主界面", "自动养成", "日常赛事安排", "领取奖励" });
+        preferences.Enabled.UnionWith(new[] { "进入主界面", "开启自动养成", "日常赛事安排", "领取奖励" });
         RenderTasks();
         preferences.Mode = "dark";
         ApplyTheme();
