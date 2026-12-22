@@ -18,7 +18,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Build and verify Windows x64 ZIP
+      - name: Build Windows x64 installer and verify ZIPs
         shell: pwsh
         run: |
           if ($env:GITHUB_REF_TYPE -eq 'tag') {
@@ -30,6 +30,8 @@ jobs:
         with:
           name: MaaUma-win-x64
           path: |
+            dist/MaaUma-*-setup.exe
+            dist/MaaUma-*-setup.exe.sha256
             dist/MaaUma-*-portable.zip
             dist/MaaUma-*-portable.zip.sha256
             dist/MaaUma-*-resource-win-x64.zip
@@ -54,6 +56,6 @@ jobs:
         run: |
           flags=()
           if [[ "$GITHUB_REF_NAME" == *-* ]]; then flags+=(--prerelease); fi
-          gh release create "$GITHUB_REF_NAME" dist/*-portable.zip dist/*-portable.zip.sha256 dist/*-resource-win-x64.zip \
+          gh release create "$GITHUB_REF_NAME" dist/*-setup.exe dist/*-setup.exe.sha256 dist/*-portable.zip dist/*-portable.zip.sha256 dist/*-resource-win-x64.zip \
             --verify-tag --draft "${flags[@]}" --title "MaaUma $GITHUB_REF_NAME" \
-            --notes "首次使用或从未接入更新的旧版升级：下载 portable.zip，完整解压后运行 Start MaaUma.cmd。已接入更新的便携版可在 MFA 的版本更新设置中选择 GitHub 并更新资源；resource-win-x64.zip 由 MFA 下载，也可在网络不通时通过本地更新入口安装。前端使用 [MFAAvalonia v2.15.2 原版及对应源码](https://github.com/MaaXYZ/MFAAvalonia/releases/tag/v2.15.2)。"
+            --notes "首次使用推荐下载 setup.exe，选择安装位置并按需创建桌面快捷方式。免安装可下载 portable.zip，完整解压后运行 Start MaaUma.cmd。两种版本均可在 MFA 的版本更新设置中选择 GitHub 并更新资源；resource-win-x64.zip 由 MFA 下载，也可在网络不通时通过本地更新入口安装。前端使用 [MFAAvalonia v2.15.2 原版及对应源码](https://github.com/MaaXYZ/MFAAvalonia/releases/tag/v2.15.2)。"

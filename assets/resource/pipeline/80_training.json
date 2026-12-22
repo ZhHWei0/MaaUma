@@ -49,8 +49,17 @@
     "recognition": {"type": "And", "param": {"all_of": ["自动养成_前往养成"]}},
     "action": {"type": "Click"},
     "post_delay": 1000,
+    "next": ["自动养成_等待养成履历"],
+    "timeout": 30000
+  },
+  "自动养成_等待养成履历": {
+    "recognition": {"type": "OCR", "param": {
+      "roi": [10, 193, 220, 95],
+      "expected": ["养\\s*成\\s*优\\s*俊\\s*少\\s*女", "养\\s*成\\s*结\\s*果"]
+    }},
+    "post_delay": 500,
     "next": ["自动养成_识别本次养成马娘"],
-    "timeout": 15000
+    "timeout": 5000
   },
   "自动养成_识别本次养成马娘": {
     "recognition": {"type": "OCR", "param": {"roi": [5, 235, 452, 212]}},
@@ -84,7 +93,7 @@
   },
   "自动养成_技能加号": {
     "recognition": {"type": "TemplateMatch", "param": {
-      "template": ["自动养成/技能加号.png"], "roi": [612, 476, 85, 556], "threshold": 0.82
+      "template": ["自动养成/技能加号.png"], "roi": [612, 476, 85, 556], "threshold": 0.75
     }},
     "action": {"type": "Click"},
     "post_delay": 550
@@ -152,7 +161,20 @@
     "action": {"type": "Click"},
     "repeat": 2,
     "repeat_delay": 3000,
-    "next": ["自动养成_结果下一页"]
+    "post_delay": 0,
+    "next": ["自动养成_进化后等待下一页"]
+  },
+  "自动养成_进化后等待下一页": {
+    "post_delay": 0,
+    "next": ["自动养成_结果下一页"],
+    "timeout": 3000,
+    "on_error": ["自动养成_补点进化确定位置"]
+  },
+  "自动养成_补点进化确定位置": {
+    "action": {"type": "Click", "param": {"target": "自动养成_确认技能进化"}},
+    "pre_delay": 0,
+    "post_delay": 0,
+    "next": ["自动养成_进化后等待下一页"]
   },
   "自动养成_结果下一页": {
     "recognition": {"type": "OCR", "param": {"expected": ["下\\s*一\\s*页"], "roi": [220, 1142, 280, 71]}},
@@ -177,16 +199,39 @@
   "自动养成_领取后继续": {
     "recognition": {"type": "OCR", "param": {"expected": ["继\\s*续"], "roi": [220, 1072, 280, 79]}},
     "action": {"type": "Click"},
-    "next": ["自动养成_前往主页", "自动养成_结算翻页"]
+    "next": ["自动养成_检查结算弹窗"]
+  },
+  "自动养成_检查结算弹窗": {
+    "next": ["自动养成_取消关注训练员", "自动养成_前往主页", "自动养成_关闭结算弹窗", "自动养成_关闭活动积分奖励弹窗", "自动养成_结算翻页"]
+  },
+  "自动养成_取消关注训练员": {
+    "recognition": {"type": "And", "param": {"all_of": [
+      {"recognition": {"type": "OCR", "param": {"expected": ["关\\s*注\\s*训\\s*练\\s*员"], "roi": [211, 380, 298, 65]}}},
+      {"recognition": {"type": "OCR", "param": {"expected": ["取\\s*消"], "roi": [56, 792, 284, 87]}}}
+    ], "box_index": 1}},
+    "action": {"type": "Click"},
+    "post_delay": 700,
+    "next": ["自动养成_检查结算弹窗"]
+  },
+  "自动养成_关闭结算弹窗": {
+    "recognition": {"type": "OCR", "param": {"expected": ["关\\s*闭"], "roi": [56, 792, 284, 87]}},
+    "action": {"type": "Click"},
+    "post_delay": 700,
+    "next": ["自动养成_检查结算弹窗"]
+  },
+  "自动养成_关闭活动积分奖励弹窗": {
+    "recognition": {"type": "OCR", "param": {"expected": ["关\\s*闭"], "roi": [218, 795, 284, 80]}},
+    "action": {"type": "Click"},
+    "next": ["自动养成_检查结算弹窗"]
   },
   "自动养成_结算翻页": {
     "recognition": {"type": "OCR", "param": {"expected": ["下\\s*一\\s*页|关\\s*闭|继\\s*续"], "roi": [216, 1144, 284, 71]}},
     "action": {"type": "Click"},
     "post_delay": 700,
-    "next": ["自动养成_前往主页", "自动养成_结算翻页"]
+    "next": ["自动养成_检查结算弹窗"]
   },
   "自动养成_前往主页": {
-    "recognition": {"type": "OCR", "param": {"expected": ["前\\s*往\\s*主\\s*页"], "roi": [56, 792, 284, 87]}},
+    "recognition": {"type": "OCR", "param": {"expected": ["前\\s*往\\s*主\\s*页"], "roi": [56, 792, 608, 87]}},
     "action": {"type": "Click"},
     "next": []
   },
@@ -498,6 +543,40 @@
   "自动养成_自主训练养成开始": {
     "recognition": {"type": "OCR", "param": {"expected": ["自\\s*主\\s*训\\s*练\\s*养\\s*成\\s*开\\s*始"], "roi": [373, 1138, 288, 89]}},
     "action": {"type": "Click"},
-    "next": []
+    "next": ["自动养成_检查开始确认框"]
+  },
+  "自动养成_检查开始确认框": {
+    "next": ["自动养成_确认开始养成"],
+    "timeout": 3000,
+    "on_error": ["自动养成_开启流程结束"]
+  },
+  "自动养成_确认开始养成": {
+    "recognition": {"type": "OCR", "param": {"expected": ["确\\s*定"], "roi": [379, 799, 279, 74]}},
+    "action": {"type": "Click"},
+    "next": ["自动养成_开启流程结束"]
+  },
+  "自动养成_开启流程结束": {
+    "next": [],
+    "timeout": 30000
+  },
+  "自动养成_检测自主训练中": {
+    "recognition": {"type": "OCR", "param": {"expected": ["自\\s*主\\s*训\\s*练\\s*中"], "roi": [174, 1192, 342, 88]}},
+    "action": {"type": "Click", "param": {"target": [643, 1225, 1, 1]}},
+    "next": ["自动养成_训练中前往主页"],
+    "timeout": 15000
+  },
+  "自动养成_训练中前往主页": {
+    "recognition": {"type": "OCR", "param": {"expected": ["前\\s*往\\s*主\\s*页"], "roi": [26, 485, 652, 134]}},
+    "action": {"type": "Click"},
+    "post_delay": 700,
+    "next": ["自动养成_补点前往主页", "主界面_已到达"],
+    "timeout": 30000
+  },
+  "自动养成_补点前往主页": {
+    "recognition": {"type": "And", "param": {"all_of": ["自动养成_训练中前往主页"]}},
+    "action": {"type": "Click"},
+    "post_delay": 700,
+    "next": ["主界面_已到达"],
+    "timeout": 30000
   }
 }

@@ -135,6 +135,28 @@ def assemble(package, dependencies, interface, version):
         shutil.copy2(dependencies[name], notices / name)
 
 
+def build_setup(package, cache, target, version):
+    icon = "MFAAvalonia.exe"
+    print(f"Building {target.name}...", flush=True)
+    compiler = download(cache, "innosetup-7.1.1-x64.exe", (
+        "https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe",
+        "sha256:8a5a6711c3766a6e5fb74f280ba0e3551e719ce94538d901fdbd1f8f9920b3f0",
+    ))
+    custom = ROOT / "assets" / "MaaUma.ico"
+    options = []
+    if custom.is_file():
+        icon = custom.name
+        shutil.copy2(custom, package / icon)
+        options.append(f"/DCustomIcon={custom}")
+    with tempfile.TemporaryDirectory(dir=target.parent) as temp:
+        subprocess.run([compiler, "/CURRENTUSER", "/PORTABLE=1", "/VERYSILENT",
+                        "/SUPPRESSMSGBOXES", "/NORESTART", "/DIR=" + temp], check=True)
+        subprocess.run([Path(temp) / "ISCC.exe", "/Q", f"/O{target.parent}", f"/F{target.stem}",
+                        f"/DSourceDir={package}", f"/DRelease={version}",
+                        f"/DIconFile={icon}", *options, ROOT / "scripts" / "setup.iss"],
+                       check=True)
+
+
 def verify(app):
     subprocess.run([str(app / "python" / "python.exe"), "-B", str(SMOKE), str(app)],
                    cwd=app, check=True, timeout=90)
@@ -197,14 +219,18 @@ def main():
         verify(app)
         print("Verifying resource replacement with the existing runtimes...", flush=True)
         verify_update(update, app, work)
+        setup = work / f"MaaUma-{version}-setup.exe"
+        build_setup(package, cache, setup, version)
+        setup.replace(output / setup.name)
         archive.replace(output / archive.name)
         update.replace(output / update.name)
 
     artifact = output / (label + ".zip")
-    (output / (artifact.name + ".sha256")).write_text(
-        f"{digest(artifact)}  {artifact.name}\n", encoding="ascii"
-    )
-    for archive_path in (artifact, output / update_name):
+    for file in (artifact, output / setup.name):
+        (output / (file.name + ".sha256")).write_text(
+            f"{digest(file)}  {file.name}\n", encoding="ascii"
+        )
+    for archive_path in (artifact, output / update_name, output / setup.name):
         print(f"Built {archive_path} ({archive_path.stat().st_size / 1024**2:.1f} MiB)")
 
 
