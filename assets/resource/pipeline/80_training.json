@@ -197,7 +197,7 @@
     "next": ["自动养成_领取后继续"]
   },
   "自动养成_领取后继续": {
-    "recognition": {"type": "OCR", "param": {"expected": ["继\\s*续"], "roi": [220, 1072, 280, 79]}},
+    "recognition": {"type": "OCR", "param": {"expected": ["下\\s*一\\s*页|关\\s*闭|继\\s*续"], "roi": [216, 1072, 288, 147]}},
     "action": {"type": "Click"},
     "next": ["自动养成_检查结算弹窗"]
   },
