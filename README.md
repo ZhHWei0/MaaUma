@@ -31,17 +31,13 @@
 
 ## 下载与使用
 
-1. 前往 [Releases](https://github.com/ZhHWei0/MaaUma/releases），下载 **`MaaUma-v…-setup.exe`**，选择当前用户可写的安装目录，可勾选创建桌面快捷方式。需要免安装或旧版没有安装包时，下载 **`portable.zip`** 结尾的文件并完整解压。
+1. 前往 [Releases](https://github.com/ZhHWei0/MaaUma/releases)，下载 **`MaaUma-v…-setup.exe`**，选择当前用户可写的安装目录，可勾选创建桌面快捷方式。需要免安装或旧版没有安装包时，下载 **`portable.zip`** 结尾的文件并完整解压。
 2. 打开 Android 模拟器，从桌面或开始菜单打开 **MaaUma**。便携版双击解压目录中的 **`Start MaaUma.cmd`**。
 3. 在前端连接模拟器，选择任务并配置，首次使用先运行“进入主界面”。
 
 安装版和便携版均包含前端、.NET、Python Agent、OCR 模型和任务资源。接入更新的安装版和便携版可在 MFA 设置中选择 GitHub 下载源并执行「资源更新」，保留任务和连接设置。`resource-win-x64.zip` 用于资源更新，**Source code** 是源码。
 
 目前适配 **Windows x64、简体中文游戏界面、9:16 竖屏模拟器**，识别坐标按 720×1280 归一化。其他画面比例或语言需要适配。
-
-## 独立前端预览
-
-MaaUma 正在试用自己的 Windows 前端：顶部切换任务与设置，任务页采用「任务列表／任务设置／运行日志」三栏布局。独立版可在「设置 → 资源更新」检查 GitHub 发行版或导入官方资源 ZIP；它与原 MFA 便携版并行，不影响原版的启动和更新方式。试用与本地构建见 [独立前端预览](docs/desktop-preview.md)。
 
 ## 使用说明
 
