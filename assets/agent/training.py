@@ -195,6 +195,60 @@ def evolution_targets(image, arrows):
             yield (340, y, 1, 1)
 
 
+def scenario_targets(image, arrows):
+    for _, y, _, _ in evolution_targets(image, arrows):
+        # The scenario checkbox is level with the arrows, not the pink card.
+        cy = y - 114
+        mark = image[cy-15:cy+16, 40:71].astype(np.int16)
+        low = mark.min(axis=2)
+        gray = (mark.max(axis=2) - low < 15) & (low > 145) & (low < 225)
+        if gray.mean() >= 0.12:
+            yield (55, cy, 1, 1)
+
+
+@AgentServer.custom_action("TrainingEvolveScenarioSkills")
+class TrainingEvolveScenarioSkills(CustomAction):
+    def run(self, context: Context, argv: CustomAction.RunArg) -> bool:
+        previous = None
+        clicked_rows = set()
+        deadline = time.monotonic() + 30
+        while not context.tasker.stopping and time.monotonic() < deadline:
+            job = context.tasker.controller.post_screencap().wait()
+            if not job.succeeded or context.tasker.stopping:
+                return False
+            image = job.get()
+            quota = context.run_recognition("自动养成_剩余进化名额", image)
+            text = "".join(normalize(i.text) for i in quota.filtered_results) if quota and quota.hit else ""
+            counts = re.findall(r"\d+", text)
+            remaining = int(counts[0]) if len(counts) == 1 else None
+            if remaining == 0:
+                return True
+            match = context.run_recognition("自动养成_进化箭头", image)
+            arrows = match.filtered_results if match and match.hit else []
+            target = next(scenario_targets(image, arrows), None)
+            if target:
+                if any(abs(target[1] - row) < 20 for row in clicked_rows):
+                    LOG.warning("剧本进化勾选状态未变化，停止重复点击")
+                    return False
+                clicked_rows.add(target[1])
+                result = context.run_action("自动养成_点击进化卡片", box=target)
+                if not result or not result.success:
+                    return False
+                if remaining == 1:
+                    return True
+                previous = None
+                continue
+            page = image[105:1040:4, 110:655:4].astype(np.int16)
+            if previous is not None and np.abs(page - previous).mean() < 2:
+                return bool(arrows and image[1160:1200, 399:460, 1].mean() > 165)
+            previous = page
+            clicked_rows.clear()
+            result = context.run_action("自动养成_滑动进化列表")
+            if not result or not result.success:
+                return False
+        return False
+
+
 @AgentServer.custom_action("TrainingEvolveSkills")
 class TrainingEvolveSkills(CustomAction):
     def run(self, context: Context, argv: CustomAction.RunArg) -> bool:

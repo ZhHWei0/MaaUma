@@ -132,21 +132,35 @@
     "next": ["自动养成_点击完成"]
   },
   "自动养成_点击完成": {
-    "recognition": {"type": "OCR", "param": {"expected": ["完\\s*成"], "roi": [374, 880, 282, 76]}},
+    "recognition": {"type": "OCR", "param": {"expected": ["完\\s*成"], "roi": [383, 742, 294, 70]}},
     "action": {"type": "Click"},
     "post_delay": 700,
-    "next": ["自动养成_技能进化选择"],
+    "next": ["自动养成_剧本技能进化选择", "自动养成_技能进化选择"],
     "timeout": 3000,
     "on_error": ["自动养成_无技能进化"]
   },
   "自动养成_无技能进化": {"next": ["自动养成_结果下一页"]},
+  "自动养成_剧本技能进化选择": {
+    "recognition": {"type": "Or", "param": {"any_of": [
+      {"recognition": {"type": "OCR", "param": {"expected": ["剧\\s*本\\s*技\\s*能\\s*进\\s*化"], "roi": [196, 32, 328, 66]}}},
+      {"recognition": {"type": "OCR", "param": {"expected": ["还\\s*可\\s*选\\s*择"], "roi": [12, 1056, 554, 66]}}}
+    ]}},
+    "next": ["自动养成_选择剧本进化技能"]
+  },
+  "自动养成_选择剧本进化技能": {
+    "action": {"type": "Custom", "param": {"custom_action": "TrainingEvolveScenarioSkills"}},
+    "next": ["自动养成_确认技能进化"]
+  },
+  "自动养成_剩余进化名额": {
+    "recognition": {"type": "OCR", "param": {"roi": [12, 1056, 554, 66]}}
+  },
   "自动养成_技能进化选择": {
-    "recognition": {"type": "OCR", "param": {"expected": ["技\\s*能\\s*进\\s*化\\s*选\\s*择"], "roi": [230, 32, 260, 62]}},
+    "recognition": {"type": "OCR", "param": {"expected": ["技\\s*能\\s*进\\s*化\\s*选\\s*择"], "roi": [196, 32, 328, 66]}},
     "action": {"type": "Custom", "param": {"custom_action": "TrainingEvolveSkills"}},
     "next": ["自动养成_确认技能进化"]
   },
   "自动养成_进化箭头": {
-    "recognition": {"type": "TemplateMatch", "param": {"template": ["自动养成/进化箭头.png"], "roi": [210, 105, 300, 935], "threshold": 0.82}}
+    "recognition": {"type": "TemplateMatch", "param": {"template": ["自动养成/进化箭头.png"], "roi": [210, 105, 335, 935], "threshold": 0.82}}
   },
   "自动养成_点击进化卡片": {
     "action": {"type": "Click"},
@@ -159,21 +173,19 @@
   "自动养成_确认技能进化": {
     "recognition": {"type": "OCR", "param": {"expected": ["确\\s*定"], "roi": [374, 1137, 293, 90]}},
     "action": {"type": "Click"},
-    "repeat": 2,
-    "repeat_delay": 3000,
-    "post_delay": 0,
+    "post_delay": 500,
     "next": ["自动养成_进化后等待下一页"]
   },
   "自动养成_进化后等待下一页": {
     "post_delay": 0,
-    "next": ["自动养成_结果下一页"],
-    "timeout": 3000,
+    "next": ["自动养成_剧本技能进化选择", "自动养成_结果下一页"],
+    "timeout": 2500,
     "on_error": ["自动养成_补点进化确定位置"]
   },
   "自动养成_补点进化确定位置": {
     "action": {"type": "Click", "param": {"target": "自动养成_确认技能进化"}},
     "pre_delay": 0,
-    "post_delay": 0,
+    "post_delay": 500,
     "next": ["自动养成_进化后等待下一页"]
   },
   "自动养成_结果下一页": {
