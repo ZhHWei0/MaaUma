@@ -415,7 +415,7 @@
     "post_delay": 700
   },
   "自动养成_自动编成": {
-    "recognition": {"type": "OCR", "param": {"expected": ["自\\s*动\\s*编\\s*成"], "roi": [374, 900, 288, 50]}},
+    "recognition": {"type": "OCR", "param": {"expected": ["自\\s*动\\s*编\\s*成"], "roi": [235, 889, 454, 76]}},
     "action": {"type": "Click"},
     "next": ["自动养成_确认自动编成"],
     "timeout": 10000

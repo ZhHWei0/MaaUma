@@ -292,7 +292,8 @@
         {"name": "巅峰杯", "pipeline_override": {"自动养成_剧本配置": {"attach": {"scenario": "巅峰杯"}}, "自动养成_识别所选剧本": {"recognition": {"type": "OCR", "param": {"expected": ["闪\\s*耀\\s*之\\s*星\\s*巅\\s*峰\\s*赛"]}}}}},
         {"name": "偶像杯", "pipeline_override": {"自动养成_剧本配置": {"attach": {"scenario": "偶像杯"}}, "自动养成_识别所选剧本": {"recognition": {"type": "OCR", "param": {"expected": ["闪\\s*耀\\s*舞\\s*台"]}}}}},
         {"name": "女神杯", "pipeline_override": {"自动养成_剧本配置": {"attach": {"scenario": "女神杯"}}, "自动养成_识别所选剧本": {"recognition": {"type": "OCR", "param": {"expected": ["荣\\s*耀\\s*女\\s*神\\s*杯"]}}}}},
-        {"name": "凯旋门", "pipeline_override": {"自动养成_剧本配置": {"attach": {"scenario": "凯旋门"}}, "自动养成_识别所选剧本": {"recognition": {"type": "OCR", "param": {"expected": ["凯\\s*旋\\s*门\\s*计\\s*划"]}}}}}
+        {"name": "凯旋门", "pipeline_override": {"自动养成_剧本配置": {"attach": {"scenario": "凯旋门"}}, "自动养成_识别所选剧本": {"recognition": {"type": "OCR", "param": {"expected": ["凯\\s*旋\\s*门\\s*计\\s*划"]}}}}},
+        {"name": "UAF", "pipeline_override": {"自动养成_剧本配置": {"attach": {"scenario": "UAF"}}, "自动养成_识别所选剧本": {"recognition": {"type": "OCR", "param": {"expected": ["U\\s*\\.\\s*A\\s*\\.\\s*F\\s*\\."]}}}}}
       ]
     },
     "领取奖励箱": {

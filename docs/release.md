@@ -19,6 +19,8 @@ python -X utf8 scripts/build-release.py --version v1.0.0
 - `MaaUma-v1.0.0-portable.zip.sha256`：供用户校验便携包。
 - `MaaUma-v1.0.0-resource-win-x64.zip`：MFA 资源更新包，包含根目录的 `interface.json`、`resource/`（含 OCR）和 `agent/`，复用便携版已有的运行时。GitHub 为附件提供 SHA256；不上传带 `win-x64` 的额外校验附件，避免与更新包同优先级。
 
+开发时将测试任务的名称（`name`）以「临时测试」开头。打包脚本会从安装包、便携包和资源更新包的任务列表中排除这些任务，保留其余任务的顺序，不修改源码中的 `assets/interface.json`。
+
 脚本分别验证便携包全新解压和替换资源后的运行环境，检查 MaaFramework 加载项目资源并连接 Agent；不启动游戏或模拟器。
 
 ## GitHub 发布

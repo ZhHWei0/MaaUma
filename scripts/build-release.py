@@ -112,6 +112,10 @@ def assemble(package, dependencies, interface, version):
     (package / "runtimes" / "win-x64" / "native" / "plugins").mkdir(exist_ok=True)
     unpack(dependencies["dotnet-runtime.zip"], package / "dotnet")
     assemble_runtime_resources(package, dependencies)
+    # Filter by display name: test tasks may share an entry with a production task.
+    interface["task"] = [
+        task for task in interface["task"] if not task["name"].startswith("临时测试")
+    ]
     interface["version"] = version.removeprefix("v")
     release_version = tuple(map(int, interface["version"].split("-", 1)[0].split(".")))
     if release_version > (0, 2, 0):
